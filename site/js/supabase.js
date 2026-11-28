@@ -230,8 +230,31 @@ export async function upsertProperty(session, prop) {
 }
 
 export async function deleteProperty(session, id) {
+  // Fetch property photos before deleting so we can remove from storage
+  let photoPaths = [];
+  try {
+    const propData = await req('GET', `/rest/v1/properties?id=eq.${id}&select=photos,photo_url`, null, session);
+    const p = propData?.[0];
+    const urls = [...(Array.isArray(p?.photos) ? p.photos : []), ...(p?.photo_url ? [p.photo_url] : [])];
+    photoPaths = [...new Set(urls)].map((url) => {
+      const match = url.match(/property-photos\/(.+)$/);
+      return match ? match[1] : null;
+    }).filter(Boolean);
+  } catch { /* ignore */ }
+
   await req('DELETE', `/rest/v1/offers?property_id=eq.${id}`, null, session);
   await req('DELETE', `/rest/v1/properties?id=eq.${id}`, null, session);
+
+  // Delete photos from storage
+  if (photoPaths.length) {
+    try {
+      await fetch(`${SUPABASE_URL}/storage/v1/object/property-photos`, {
+        method: 'DELETE',
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prefixes: photoPaths }),
+      });
+    } catch { /* non-critical */ }
+  }
 }
 
 /* ─── Offers ─── */
@@ -247,14 +270,13 @@ export async function upsertOffer(session, { property_id, agency_id, deal_type, 
 
 /* ─── Storage ─── */
 export async function uploadPhoto(session, file, propertyId) {
-  const ext = file.name.split('.').pop();
-  const path = `${session.user.id}/${propertyId || 'tmp'}-${Date.now()}.${ext}`;
+  const path = `${session.user.id}/${propertyId || 'tmp'}-${Date.now()}.jpg`;
   const res = await fetch(`${SUPABASE_URL}/storage/v1/object/property-photos/${path}`, {
     method: 'POST',
     headers: {
       apikey: SUPABASE_ANON_KEY,
       Authorization: 'Bearer ' + session.access_token,
-      'Content-Type': file.type,
+      'Content-Type': 'image/jpeg',
     },
     body: file,
   });

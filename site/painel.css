@@ -512,7 +512,7 @@
   border-radius: var(--r-card);
   overflow: hidden;
   background: var(--paper);
-  min-height: 112px;
+  min-height: 100px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -525,11 +525,19 @@
 .photo-upload-area:hover { border-color: var(--blue); }
 .photo-label { display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; text-align: center; }
 .photo-label span { font-size: 13px; font-weight: 600; color: var(--blue); display: inline-flex; align-items: center; gap: 6px; }
-.photo-label small { font-size: 11px; color: var(--muted); }
-.photo-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; width: 100%; }
+/* Grid of thumbnails */
+.photo-thumbs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+@media (min-width: 480px) {
+  .photo-thumbs { grid-template-columns: repeat(4, 1fr); }
+}
 .photo-thumb {
   position: relative;
-  border-radius: var(--r-photo);
+  border-radius: 10px;
   overflow: hidden;
   border: 2px solid transparent;
   aspect-ratio: 4 / 3;
@@ -539,39 +547,62 @@
 .photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .photo-thumb-badge {
   position: absolute;
-  top: 4px;
-  left: 4px;
+  top: 5px;
+  left: 5px;
   background: var(--blue);
   color: #fff;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   padding: 2px 6px;
   border-radius: 4px;
+  pointer-events: none;
 }
 .photo-thumb-cover {
   position: absolute;
-  bottom: 4px;
-  left: 4px;
-  background: rgba(37, 54, 75, 0.8);
+  bottom: 5px;
+  left: 5px;
+  background: rgba(37,54,75,0.75);
   color: #fff;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
   border-radius: 4px;
+  line-height: 1.4;
 }
+/* Clean X button — no border, no background ring */
 .photo-thumb-del {
   position: absolute;
   top: 4px;
   right: 4px;
-  background: rgba(180, 35, 24, 0.9);
+  width: 22px;
+  height: 22px;
+  background: rgba(0,0,0,0.55);
   color: #fff;
-  width: 20px;
-  height: 20px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
   border-radius: 50%;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  cursor: pointer;
+  padding: 0;
 }
-.photo-thumb-del .ico { width: 12px; height: 12px; }
+.photo-thumb-del:hover { background: rgba(180,35,24,0.9); }
+/* Add-more tile inside grid */
+.photo-thumb-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed #cfd4da;
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color var(--t-fast);
+}
+.photo-thumb-add:hover { border-color: var(--blue); }
+.photo-thumb-add span { font-size: 28px; color: var(--muted); line-height: 1; }
 
 /* Mini map */
 .prop-map { height: 300px; border-radius: var(--r-card); overflow: hidden; border: 1px solid var(--line); z-index: 0; }

@@ -282,27 +282,52 @@ function updateHiddenInputs() {
 // photoItems: array of { url: string, file?: File } — index 0 is always the cover
 let photoItems = [];
 
+/* ─── Photo compressor ─── */
+// Resize + compress to JPEG max 1280px wide, quality 0.78 (~200-400KB)
+function compressImage(file) {
+  return new Promise((resolve) => {
+    const MAX_PX = 1280;
+    const QUALITY = 0.78;
+    const img = new Image();
+    const blobUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(blobUrl);
+      let { width, height } = img;
+      if (width > MAX_PX || height > MAX_PX) {
+        const ratio = Math.min(MAX_PX / width, MAX_PX / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+      canvas.toBlob((blob) => resolve(blob || file), 'image/jpeg', QUALITY);
+    };
+    img.onerror = () => { URL.revokeObjectURL(blobUrl); resolve(file); };
+    img.src = blobUrl;
+  });
+}
+
 function setupPhotoUpload() {
   $('photoUploadArea').addEventListener('click', (e) => {
-    if (e.target.closest('#removePhoto, .photo-thumb-cover, .photo-thumb-del')) return;
-    $('photoInput').click();
+    // Don't re-trigger when clicking the del, cover, or add-tile label
+    if (e.target.closest('.photo-thumb-del, .photo-thumb-cover, .photo-thumb-add, label[id="photoLabel"]')) return;
+    if (e.target.closest('#photoUploadArea') && !photoItems.length) $('photoInput').click();
   });
-  $('photoInput').onchange = (e) => {
+  $('photoInput').onchange = async (e) => {
     const files = [...(e.target.files || [])];
     for (const f of files) {
-      if (f.size > 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
-        toast('Use JPG, PNG ou WebP até 2 MB'); continue;
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
+        toast('Use JPG, PNG ou WebP.'); continue;
       }
-      photoItems.push({ url: URL.createObjectURL(f), file: f });
+      const compressed = await compressImage(f);
+      photoItems.push({ url: URL.createObjectURL(compressed), file: compressed });
     }
     e.target.value = '';
     renderPhotoThumbs();
   };
-  $('removePhoto').onclick = () => {
-    photoItems = [];
-    $('photoInput').value = '';
-    renderPhotoThumbs();
-  };
+  $('removePhoto')?.onclick && ($('removePhoto').onclick = null);
   $('photoPreview').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-del-photo]');
     if (delBtn) {
@@ -324,25 +349,35 @@ function setupPhotoUpload() {
 
 function renderPhotoThumbs() {
   const wrap = $('photoPreview');
-  if (!photoItems.length) {
-    wrap.hidden = true;
-    wrap.innerHTML = '';
-    $('photoLabel').hidden = false;
-    $('removePhoto').hidden = true;
-    return;
-  }
-  wrap.innerHTML = photoItems.map((item, i) => `
-    <div class="photo-thumb ${i === 0 ? 'is-cover' : ''}">
-      <img src="${esc(item.url)}" alt="Foto ${i + 1}">
-      ${i === 0
-        ? '<span class="photo-thumb-badge">Capa</span>'
-        : `<button type="button" class="photo-thumb-cover" data-cover-photo="${i}">Capa</button>`}
-      <button type="button" class="photo-thumb-del" data-del-photo="${i}" aria-label="Remover foto" title="Remover">${icon('close')}</button>
-    </div>
-  `).join('');
   wrap.hidden = false;
-  $('photoLabel').hidden = false;
-  $('removePhoto').hidden = false;
+  wrap.innerHTML = photoItems.map((item, i) => `
+    <div class="photo-thumb ${i === 0 ? 'is-cover' : ''}" draggable="true" data-idx="${i}">
+      <img src="${esc(item.url)}" alt="Foto ${i + 1}" loading="lazy">
+      ${i === 0 ? '<span class="photo-thumb-badge">Capa</span>' : `<button type="button" class="photo-thumb-cover" data-cover-photo="${i}" title="Definir como capa">★</button>`}
+      <button type="button" class="photo-thumb-del" data-del-photo="${i}" aria-label="Remover">✕</button>
+    </div>
+  `).join('') + `
+    <label class="photo-thumb photo-thumb-add" title="Adicionar fotos">
+      <span>+</span>
+      <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden id="photoInputExtra">
+    </label>`;
+
+  // wire the extra input
+  const extra = wrap.querySelector('#photoInputExtra');
+  if (extra) {
+    extra.onchange = async (e) => {
+      const files = [...(e.target.files || [])];
+      for (const f of files) {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { toast('Use JPG, PNG ou WebP.'); continue; }
+        const compressed = await compressImage(f);
+        photoItems.push({ url: URL.createObjectURL(compressed), file: compressed });
+      }
+      e.target.value = '';
+      renderPhotoThumbs();
+    };
+  }
+
+  $('photoLabel').hidden = photoItems.length > 0;
 }
 
 /* ─── Property form ─── */
