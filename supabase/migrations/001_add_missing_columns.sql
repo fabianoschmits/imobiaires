@@ -112,43 +112,7 @@ BEGIN
   END IF;
 END $$;
 
---    g) Storage: allow authenticated users to upload and delete property photos
--- Run this in Supabase Storage settings or via the dashboard:
--- Bucket: property-photos
--- Policy for INSERT: authenticated users (path starts with their user id)
--- Policy for DELETE: authenticated users (path starts with their user id)
--- Example (adjust bucket name if different):
+--    g) Storage bucket setup (policies are managed via storage.objects in migration 002)
 INSERT INTO storage.buckets (id, name, public) VALUES ('property-photos', 'property-photos', true)
   ON CONFLICT (id) DO NOTHING;
 
--- Allow authenticated users to upload to their own folder
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM storage.policies WHERE name='Authenticated upload property photos' AND bucket_id='property-photos'
-  ) THEN
-    INSERT INTO storage.policies (name, bucket_id, operation, definition)
-    VALUES (
-      'Authenticated upload property photos',
-      'property-photos',
-      'INSERT',
-      '(auth.uid() IS NOT NULL)'
-    );
-  END IF;
-END $$;
-
--- Allow authenticated users to delete their own photos
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM storage.policies WHERE name='Authenticated delete own property photos' AND bucket_id='property-photos'
-  ) THEN
-    INSERT INTO storage.policies (name, bucket_id, operation, definition)
-    VALUES (
-      'Authenticated delete own property photos',
-      'property-photos',
-      'DELETE',
-      '(auth.uid() IS NOT NULL AND (storage.foldername(name))[1] = auth.uid()::text)'
-    );
-  END IF;
-END $$;

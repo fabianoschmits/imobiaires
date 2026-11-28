@@ -15,12 +15,19 @@ function authHeader(session) {
   return session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {};
 }
 
-async function req(method, path, body, session, extraHeaders = {}) {
+async function req(method, path, body, session, extraHeaders = {}, _retried = false) {
   const res = await fetch(SUPABASE_URL + path, {
     method,
     headers: { ...H(authHeader(session)), ...extraHeaders },
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401 && session?.refresh_token && !_retried) {
+    const fresh = await refreshSession(session);
+    if (fresh?.access_token) {
+      Object.assign(session, fresh);
+      return req(method, path, body, session, extraHeaders, true);
+    }
+  }
   if (!res.ok) {
     const err = await res.text();
     throw new Error(`Supabase ${method} ${path} → ${res.status}: ${err}`);
@@ -127,28 +134,14 @@ export async function createAgency(session, { name, owner_name, creci, phone }) 
 
 export async function updateAgency(session, agencyId, { name, owner_name, creci, phone, logo_url }) {
   const payload = { name, owner_name: owner_name || '', creci: creci || '', phone: phone || '' };
-  // Only include logo_url if column exists (migration has been applied)
   if (logo_url !== undefined) payload.logo_url = logo_url;
-  // Try with logo_url first, fall back without it if column doesn't exist yet
-  try {
-    const data = await req(
-      'PATCH',
-      `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
-      payload,
-      session
-    );
-    return data?.[0] || null;
-  } catch {
-    // Column might not exist yet — retry without logo_url
-    delete payload.logo_url;
-    const data = await req(
-      'PATCH',
-      `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci`,
-      payload,
-      session
-    );
-    return data?.[0] || null;
-  }
+  const data = await req(
+    'PATCH',
+    `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
+    payload,
+    session
+  );
+  return data?.[0] || null;
 }
 
 export async function updatePassword(session, password) {
