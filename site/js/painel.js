@@ -407,12 +407,15 @@ async function openEditProp(id) {
   form.elements.type.value = p.type || 'Terreno';
   form.elements.deal.value = p.deal || 'Venda';
   form.elements.district.value = p.district || '';
-  form.elements.price.value = formatPriceComma(p.offers?.[0]?.price || '');
+  form.elements.price.value = formatPriceComma(p.offers?.[0]?.price ?? p.price ?? '');
   form.elements.area.value = p.area || '';
   form.elements.front.value = p.front || '';
   form.elements.depth.value = p.depth || '';
   form.elements.beds.value = p.beds || '';
   form.elements.description.value = p.description || '';
+  // Pre-fill address search input if available
+  const addrInput = $('propAddrInput');
+  if (addrInput) addrInput.value = p.address || p.district || '';
   renderPhotoThumbs();
   mapPoints = Array.isArray(p.points) && p.points.length ? p.points : (p.lat && p.lng ? [[p.lat, p.lng]] : []);
   setTimeout(() => {
@@ -933,7 +936,8 @@ setupPhotoUpload();
           myAgency = await createAgency(session, { name: userName, owner_name: userName, creci: '', phone: '' }).catch(() => null);
         }
       }
-      if (myAgency || adminMode) { await showDash(); return; }
+      // Always show dash if we have a valid token — user might not have agency yet but IS authenticated
+      await showDash(); return;
     }
   }
   showAuth();

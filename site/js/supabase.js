@@ -91,14 +91,16 @@ export async function isAdmin(session) {
 }
 
 /* ─── Agencies ─── */
-export async function createAgency(session, { name, owner_name, creci, phone, logo_url }) {
-  const slug =
+export async function createAgency(session, { name, owner_name, creci, phone }) {
+  const baseSlug =
     name
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '') || 'imobiliaria';
+  const suffix = Math.random().toString(36).slice(2, 6);
+  const slug = `${baseSlug}-${suffix}`;
   const [agency] = await req(
     'POST',
     '/rest/v1/agencies?select=id,name,slug,phone,owner_name,creci',
