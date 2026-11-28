@@ -79,7 +79,6 @@ export function formatRefCode(p) {
   if (!p) return '';
   if (p.ref_code) return p.ref_code;
   const id = String(p.id || '');
-  if (id.length <= 6) return id;
   const prefixMap = { Terreno: 'T', Casa: 'C', Apartamento: 'A', Comercial: 'M', 'Área': 'M', Rural: 'R' };
   const prefix = prefixMap[p.type] || 'I';
   let hash = 0;
