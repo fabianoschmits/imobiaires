@@ -627,6 +627,8 @@ $('loginForm').onsubmit = async (e) => {
   btn.disabled = true; btn.textContent = 'Entrando...';
   try {
     session = await signIn(f.email.trim(), f.password);
+    // Normalize session format
+    if (session?.session?.access_token) session = session.session;
     writeStorage('sb-session', session);
     adminMode = session.user?.email === ADMIN_EMAIL;
     myAgency = await getMyAgency(session);
@@ -647,6 +649,8 @@ $('registerForm').onsubmit = async (e) => {
   btn.disabled = true; btn.textContent = 'Criando conta...';
   try {
     session = await signUp(f.email.trim(), f.password, f.name.trim(), f.phone?.trim());
+    // Normalize: Supabase may return { session: {...} } or flat { access_token, ... }
+    if (session?.session?.access_token) session = session.session;
     if (!session?.access_token) {
       session = await signIn(f.email.trim(), f.password);
     }
@@ -882,16 +886,26 @@ document.addEventListener('click', (e) => {
 setupPhotoUpload();
 (async () => {
   const saved = readStorage('sb-session', null);
-  if (saved?.access_token) {
-    session = saved;
-    const fresh = await refreshSession(session).catch(() => null);
-    if (fresh) {
-      session = fresh;
-      writeStorage('sb-session', session);
+  // Normalize session object — Supabase signup sometimes wraps it in { session: {...}, user: {...} }
+  const raw = saved?.access_token ? saved : (saved?.session?.access_token ? saved.session : null);
+
+  if (raw?.access_token) {
+    session = raw;
+    // Always try to refresh to get a fresh token; if it fails, keep the existing token
+    // (access_token might still be valid if page was just reloaded within the 1h window)
+    try {
+      const fresh = await refreshSession(session);
+      if (fresh?.access_token) {
+        session = fresh;
+        writeStorage('sb-session', session);
+      }
+    } catch { /* keep existing session */ }
+
+    if (session?.access_token) {
+      adminMode = session.user?.email?.toLowerCase() === ADMIN_EMAIL;
+      myAgency = await getMyAgency(session).catch(() => null);
+      if (myAgency || adminMode) { await showDash(); return; }
     }
-    adminMode = session.user?.email?.toLowerCase() === ADMIN_EMAIL;
-    myAgency = await getMyAgency(session).catch(() => null);
-    if (myAgency || adminMode) { await showDash(); return; }
   }
   showAuth();
 })();

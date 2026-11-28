@@ -53,7 +53,8 @@ export async function signIn(email, password) {
   });
   const data = await res.json();
   if (data.error_description || data.error) throw new Error(data.error_description || data.error);
-  return data; // { access_token, refresh_token, user, ... }
+  // Normalize: some Supabase versions wrap in { session: {...} }
+  return data?.session?.access_token ? data.session : data;
 }
 
 export async function refreshSession(session) {
