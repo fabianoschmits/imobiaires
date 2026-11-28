@@ -148,7 +148,7 @@ export async function updatePassword(session, password) {
 export async function fetchAgencyBySlug(slug) {
   const data = await req(
     'GET',
-    `/rest/v1/agencies?slug=eq.${encodeURIComponent(slug)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
+    `/rest/v1/agencies?slug=eq.${encodeURIComponent(slug)}&select=id,name,slug,phone,owner_name,creci`,
     null,
     null
   );
@@ -159,7 +159,7 @@ export async function fetchPropertiesByAgency(agencyId) {
   // PostgREST embedded filter: use the resource-embedding filter syntax
   return req(
     'GET',
-    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,logo_url,creci,slug))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc`,
+    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,creci,slug))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc`,
     null,
     null
   );
@@ -183,7 +183,7 @@ export async function fetchProperties() {
   // Using LEFT JOIN (no !inner) so properties without offers still appear
   return req(
     'GET',
-    '/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone,logo_url,creci,slug))&order=created_at.desc',
+    '/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone,creci,slug))&order=created_at.desc',
     null,
     null
   );
