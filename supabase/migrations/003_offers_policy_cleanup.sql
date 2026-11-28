@@ -29,3 +29,4 @@ CREATE POLICY "offers_update_member_or_admin" ON public.offers
 CREATE POLICY "offers_delete_member_or_admin" ON public.offers
   FOR DELETE TO authenticated
   USING (public.is_admin() OR EXISTS (SELECT 1 FROM public.agency_members m WHERE m.agency_id = offers.agency_id AND m.user_id = auth.uid()));
+

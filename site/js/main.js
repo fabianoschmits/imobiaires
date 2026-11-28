@@ -3,7 +3,6 @@ import {
   money,
   fmt,
   esc,
-  getAllProperties,
   getMinPrice,
   filterProperties,
   sortAndBoundProperties,
@@ -19,8 +18,6 @@ const $ = (s) => document.getElementById(s);
 const q = (s, p = document) => p.querySelector(s);
 const qa = (s, p = document) => [...p.querySelectorAll(s)];
 
-let mine = readStorage('mine', []);
-let extra = readStorage('offers', []);
 let fav = new Set(readFavorites()); // persisted in localStorage with no expiry
 const comp = new Set();
 
@@ -39,22 +36,15 @@ let toastTimer;
 let nearbyCenter = null;
 
 /**
- * Returns all properties: Supabase rows first (if loaded), then
- * any locally-added mine/extra overrides on top.
+ * Returns all properties: Supabase rows when loaded (no localStorage merge),
+ * or empty array before Supabase responds so we don't show stale seed data.
  */
 const all = () => {
   if (supabaseProps) {
-    // Merge local offers on top of Supabase props and exclude properties without valid offers (> 0)
-    return supabaseProps
-      .map((p) => ({
-        ...p,
-        offers: [...p.offers, ...extra.filter((o) => o.id === p.id)].sort(
-          (a, b) => a.price - b.price
-        ),
-      }))
-      .filter((p) => p.offers.length > 0 && p.offers[0].price > 0);
+    return supabaseProps.filter((p) => p.offers.length > 0 && p.offers[0].price > 0);
   }
-  return getAllProperties(mine, extra);
+  // Before Supabase resolves, return empty to avoid showing stale/fake data
+  return [];
 };
 
 function toast(t) {
@@ -546,18 +536,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (b.dataset.delete) {
-    if (!confirm('Excluir este anúncio demonstrativo?')) return;
-    const next = mine.filter((p) => p.id !== b.dataset.delete);
-    if (!writeStorage('mine', next, toast)) return;
-    mine = next;
-    extra = extra.filter((o) => o.id !== b.dataset.delete);
-    fav.delete(b.dataset.delete);
-    comp.delete(b.dataset.delete);
-    writeStorage('offers', extra, toast);
-    writeFavorites([...fav], toast);
-    hideDetail();
-    closeDialog('agencyDialog');
-    openAgency();
+    // Legacy demo-property delete — no-op since all data lives in Supabase now
     return;
   }
   if (b.id === 'backList') hideDetail();
@@ -806,7 +785,10 @@ function renderSuggestions() {
           encodeURIComponent(raw + ', Venâncio Aires, RS');
         const res = await fetch(url, {
           signal: geoAbort.signal,
-          headers: { 'Accept-Language': 'pt-BR' },
+          headers: {
+            'Accept-Language': 'pt-BR',
+            'User-Agent': 'ImobiAires/1.0 (https://imobiaires.vercel.app)',
+          },
         });
         if (!res.ok) return;
         const data = await res.json();
@@ -833,7 +815,7 @@ function renderSuggestions() {
       } catch {
         // Ignore abort / network errors
       }
-    }, 450);
+    }, 1200);
   }
 }
 

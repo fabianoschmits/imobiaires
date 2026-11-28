@@ -274,15 +274,20 @@ export async function deleteProperty(session, id) {
   await req('DELETE', `/rest/v1/offers?property_id=eq.${id}`, null, session);
   await req('DELETE', `/rest/v1/properties?id=eq.${id}`, null, session);
 
-  // Delete photos from storage
+  // Delete photos from storage using authFetch (respects RLS + auto-refresh)
   if (photoPaths.length) {
     try {
-      await fetch(`${SUPABASE_URL}/storage/v1/object/property-photos`, {
-        method: 'DELETE',
-        headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prefixes: photoPaths }),
-      });
-    } catch { /* non-critical */ }
+      const res = await authFetch(
+        `${SUPABASE_URL}/storage/v1/object/property-photos`,
+        {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prefixes: photoPaths }),
+        },
+        session
+      );
+      if (!res.ok) console.warn('Storage delete partial:', await res.text());
+    } catch (e) { console.warn('Storage delete error:', e.message); }
   }
 }
 
@@ -294,6 +299,42 @@ export async function upsertOffer(session, { property_id, agency_id, deal_type, 
     { property_id, agency_id, deal_type, price, status: 'published' },
     session,
     { Prefer: 'resolution=merge-duplicates,return=representation' }
+  );
+}
+
+/**
+ * Transactionally create a new property + its first offer via the DB RPC.
+ * Returns { property_id, offer_id }.
+ */
+export async function createPropertyWithOffer(session, {
+  title, type, deal, district, address = '', area, front = 0, depth = 0, beds = 0,
+  description = '', lat, lng, points = [], photo_url = null, photos = [],
+  status = 'published', agency_id, price,
+}) {
+  return req(
+    'POST',
+    '/rest/v1/rpc/create_property_with_offer',
+    {
+      p_title: title,
+      p_type: type,
+      p_deal: deal,
+      p_district: district,
+      p_address: address,
+      p_area: area,
+      p_front: front,
+      p_depth: depth,
+      p_beds: beds,
+      p_description: description,
+      p_lat: lat,
+      p_lng: lng,
+      p_points: points,
+      p_photo_url: photo_url || '',
+      p_photos: photos,
+      p_status: status,
+      p_agency_id: agency_id,
+      p_price: price,
+    },
+    session
   );
 }
 

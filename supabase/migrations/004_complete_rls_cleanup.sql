@@ -6,3 +6,4 @@ DROP POLICY IF EXISTS "Agency member or admin update offer" ON public.offers;
 DROP POLICY IF EXISTS "Agency member or admin delete offer" ON public.offers;
 
 COMMIT;
+

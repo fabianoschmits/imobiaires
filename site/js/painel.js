@@ -1,10 +1,11 @@
 'use strict';
-import { signIn, signUp, signOut, refreshSession, createAgency, updateAgency, updatePassword, getMyAgency, fetchMyProperties, upsertProperty, uploadPhoto, deleteProperty, upsertOffer, isAdmin } from './supabase.js';
+import { signIn, signUp, signOut, refreshSession, createAgency, updateAgency, updatePassword, getMyAgency, fetchMyProperties, upsertProperty, uploadPhoto, deleteProperty, upsertOffer, isAdmin, createPropertyWithOffer } from './supabase.js';
 import { money, fmt, esc, renderIllustration, formatRefCode } from './catalog.js';
 import { readStorage, writeStorage } from './storage.js';
 import { icon } from './icons.js';
 
 const ADMIN_EMAIL = 'fabiano.schmits@outlook.com';
+const MAX_PHOTOS = 10;
 const $ = (s) => document.getElementById(s);
 let session = null;
 let myAgency = null;
@@ -318,6 +319,7 @@ function setupPhotoUpload() {
   $('photoInput').onchange = async (e) => {
     const files = [...(e.target.files || [])];
     for (const f of files) {
+      if (photoItems.length >= MAX_PHOTOS) { toast(`Máximo de ${MAX_PHOTOS} fotos permitido.`); break; }
       if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) {
         toast('Use JPG, PNG ou WebP.'); continue;
       }
@@ -357,11 +359,11 @@ function renderPhotoThumbs() {
       ${i === 0 ? '<span class="photo-thumb-badge">Capa</span>' : `<button type="button" class="photo-thumb-cover" data-cover-photo="${i}" title="Definir como capa">★</button>`}
       <button type="button" class="photo-thumb-del" data-del-photo="${i}" aria-label="Remover">✕</button>
     </div>
-  `).join('') + `
+  `).join('') + (photoItems.length < MAX_PHOTOS ? `
     <label class="photo-thumb photo-thumb-add" title="Adicionar fotos">
       <span>+</span>
       <input type="file" accept="image/jpeg,image/png,image/webp" multiple hidden id="photoInputExtra">
-    </label>`;
+    </label>` : '');
 
   // wire the extra input
   const extra = wrap.querySelector('#photoInputExtra');
@@ -369,6 +371,7 @@ function renderPhotoThumbs() {
     extra.onchange = async (e) => {
       const files = [...(e.target.files || [])];
       for (const f of files) {
+        if (photoItems.length >= MAX_PHOTOS) { toast(`Máximo de ${MAX_PHOTOS} fotos permitido.`); break; }
         if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) { toast('Use JPG, PNG ou WebP.'); continue; }
         const compressed = await compressImage(f);
         photoItems.push({ url: URL.createObjectURL(compressed), file: compressed });
@@ -517,6 +520,7 @@ $('propForm').onsubmit = async (e) => {
       type: f.type,
       deal: f.deal,
       district: f.district,
+      address: $('propAddrInput')?.value?.trim() || '',
       area: +f.area,
       front: +f.front || 0,
       depth: +f.depth || 0,
@@ -530,16 +534,27 @@ $('propForm').onsubmit = async (e) => {
       status: 'published',
     };
 
-    const result = await upsertProperty(session, propPayload);
-    const propId = editingId || result?.id;
-
-    if (myAgency && (!adminMode || !editingId)) {
-      await upsertOffer(session, {
-        property_id: propId,
+    let propId;
+    if (!editingId && myAgency) {
+      // New property: use transactional RPC to create property + first offer atomically
+      const rpcResult = await createPropertyWithOffer(session, {
+        ...propPayload,
         agency_id: myAgency.id,
-        deal_type: f.deal,
         price: priceNum,
       });
+      propId = rpcResult?.id;
+    } else {
+      const result = await upsertProperty(session, propPayload);
+      propId = editingId || result?.id;
+      // Update offer only when editing and agency exists (and not admin editing third-party)
+      if (myAgency && (!adminMode || editingId)) {
+        await upsertOffer(session, {
+          property_id: propId,
+          agency_id: myAgency.id,
+          deal_type: f.deal,
+          price: priceNum,
+        });
+      }
     }
 
     closeDialog('propDialog');
