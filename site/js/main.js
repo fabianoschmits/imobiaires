@@ -863,6 +863,22 @@ $('searchSuggest').addEventListener('click', (e) => {
   } else {
     $('search').value = suggestVal;
     hideDetail();
+    const matched = getFiltered();
+    if (matched.length) {
+      const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
+      const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
+      mapCtrl.flyToAddress(avgLat, avgLng);
+    }
+  }
+});
+
+$('search')?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const firstBtn = $('searchSuggest')?.querySelector('button[data-suggest-kind]');
+    if (firstBtn && !$('searchSuggest').hidden) {
+      e.preventDefault();
+      firstBtn.click();
+    }
   }
 });
 
