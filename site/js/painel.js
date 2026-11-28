@@ -15,6 +15,10 @@ function toast(msg) {
   const el = $('toast');
   el.textContent = msg;
   el.style.display = 'block';
+  // Move toast into open dialog so it appears above the top layer
+  const openDlg = document.querySelector('dialog[open]');
+  if (openDlg && !openDlg.contains(el)) openDlg.appendChild(el);
+  else if (!openDlg && el.parentElement !== document.body) document.body.appendChild(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (el.style.display = 'none'), 3500);
 }

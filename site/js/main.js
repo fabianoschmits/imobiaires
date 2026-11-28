@@ -55,10 +55,15 @@ const all = () => {
 };
 
 function toast(t) {
-  $('toast').textContent = t;
-  $('toast').style.display = 'block';
+  const el = $('toast');
+  el.textContent = t;
+  el.style.display = 'block';
+  // If a dialog is open, move toast inside it so it appears in the top layer above the dialog
+  const openDialog = document.querySelector('dialog[open]');
+  if (openDialog && !openDialog.contains(el)) openDialog.appendChild(el);
+  else if (!openDialog && el.parentElement !== document.body) document.body.appendChild(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => ($('toast').style.display = 'none'), 3000);
+  toastTimer = setTimeout(() => (el.style.display = 'none'), 3000);
 }
 
 function openDialog(id) {

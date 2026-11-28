@@ -776,7 +776,7 @@ th { color: var(--muted); font-weight: 600; }
   transform: translateX(-50%);
   background: var(--ink);
   color: #fff;
-  z-index: 9999;
+  z-index: 2147483647; /* max int — above everything outside dialogs */
   padding: 10px 16px;
   border-radius: var(--r-btn);
   box-shadow: var(--shadow-md);
@@ -785,6 +785,14 @@ th { color: var(--muted); font-weight: 600; }
   text-align: center;
   font-size: 13px;
   pointer-events: none;
+}
+/* When toast is inside a dialog it's already in the top layer, fixed works fine */
+dialog #toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
 }
 
 /* Breakpoints */
