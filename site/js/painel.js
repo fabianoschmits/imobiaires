@@ -636,7 +636,20 @@ $('loginForm').onsubmit = async (e) => {
     writeStorage('sb-session', session);
     adminMode = session.user?.email === ADMIN_EMAIL;
     myAgency = await getMyAgency(session);
-    if (!myAgency && !adminMode) toast('Conta sem imobiliária vinculada. Crie uma no cadastro.');
+    if (!myAgency && !adminMode) {
+      // Try to auto-create agency from user metadata (name saved during signup)
+      const userName = session.user?.user_metadata?.name || session.user?.user_metadata?.full_name || '';
+      if (userName) {
+        try {
+          myAgency = await createAgency(session, { name: userName, owner_name: userName, creci: '', phone: '' });
+          toast('Imobiliária criada automaticamente. Complete seus dados em Editar perfil.');
+        } catch (e) {
+          toast('Conta sem imobiliária vinculada. Acesse Editar perfil para criar.');
+        }
+      } else {
+        toast('Conta sem imobiliária vinculada. Crie uma no cadastro.');
+      }
+    }
     await showDash();
   } catch {
     showError('Não foi possível entrar. Verifique seus dados e tente novamente.');
@@ -658,18 +671,23 @@ $('registerForm').onsubmit = async (e) => {
     if (!session?.access_token) {
       session = await signIn(f.email.trim(), f.password);
     }
+    if (session?.session?.access_token) session = session.session;
     writeStorage('sb-session', session);
     if (session?.access_token) {
-      myAgency = await createAgency(session, {
-        name: f.name.trim(),
-        owner_name: f.owner_name?.trim() || '',
-        creci: f.creci?.trim().toUpperCase() || '',
-        phone: f.phone?.trim() || '',
-      });
+      try {
+        myAgency = await createAgency(session, {
+          name: f.name.trim(),
+          owner_name: f.owner_name?.trim() || '',
+          creci: f.creci?.trim().toUpperCase() || '',
+          phone: f.phone?.trim() || '',
+        });
+      } catch (agErr) {
+        toast('Conta criada! Erro ao salvar imobiliária: ' + agErr.message);
+      }
     }
     await showDash();
-  } catch {
-    showError('Não foi possível criar a conta. Verifique os dados e tente novamente.');
+  } catch (err) {
+    showError('Não foi possível criar a conta: ' + (err.message || 'Verifique os dados.'));
   } finally {
     btn.disabled = false; btn.textContent = 'Criar conta e entrar';
   }
@@ -908,6 +926,13 @@ setupPhotoUpload();
     if (session?.access_token) {
       adminMode = session.user?.email?.toLowerCase() === ADMIN_EMAIL;
       myAgency = await getMyAgency(session).catch(() => null);
+      // Auto-repair: if account exists but no agency, try to create one from metadata
+      if (!myAgency && !adminMode) {
+        const userName = session.user?.user_metadata?.name || session.user?.user_metadata?.full_name || '';
+        if (userName) {
+          myAgency = await createAgency(session, { name: userName, owner_name: userName, creci: '', phone: '' }).catch(() => null);
+        }
+      }
       if (myAgency || adminMode) { await showDash(); return; }
     }
   }

@@ -178,6 +178,7 @@ export async function getMyAgency(session) {
 /* ─── Properties (public map) ─── */
 export async function fetchProperties() {
   // Fetch published properties with their offers and agency info
+  // Using LEFT JOIN (no !inner) so properties without offers still appear
   return req(
     'GET',
     '/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone,logo_url,creci,slug))&order=created_at.desc',
