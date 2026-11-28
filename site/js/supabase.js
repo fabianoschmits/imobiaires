@@ -57,16 +57,26 @@ export async function signIn(email, password) {
   return data?.session?.access_token ? data.session : data;
 }
 
+let refreshPromise = null;
+
 export async function refreshSession(session) {
   if (!session?.refresh_token) return null;
-  const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
-    method: 'POST',
-    headers: H(),
-    body: JSON.stringify({ refresh_token: session.refresh_token }),
-  });
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data?.access_token ? data : null;
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = (async () => {
+    try {
+      const res = await fetch(SUPABASE_URL + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: H(),
+        body: JSON.stringify({ refresh_token: session.refresh_token }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return data?.access_token ? data : null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+  return refreshPromise;
 }
 
 export async function signOut(session) {
@@ -101,26 +111,18 @@ export async function createAgency(session, { name, owner_name, creci, phone }) 
       .replace(/^-|-$/g, '') || 'imobiliaria';
   const suffix = Math.random().toString(36).slice(2, 6);
   const slug = `${baseSlug}-${suffix}`;
-  const [agency] = await req(
+  return req(
     'POST',
-    '/rest/v1/agencies?select=id,name,slug,phone,owner_name,creci',
+    '/rest/v1/rpc/create_agency_with_owner',
     {
-      name,
-      slug,
-      owner_name: owner_name || '',
-      creci: creci || '',
-      phone: phone || '',
+      p_name: name,
+      p_slug: slug,
+      p_owner_name: owner_name || '',
+      p_creci: creci || '',
+      p_phone: phone || '',
     },
     session
   );
-  // Add owner membership
-  await req(
-    'POST',
-    '/rest/v1/agency_members',
-    { agency_id: agency.id, user_id: session.user.id, role: 'owner' },
-    session
-  );
-  return agency;
 }
 
 export async function updateAgency(session, agencyId, { name, owner_name, creci, phone, logo_url }) {
@@ -163,7 +165,7 @@ export async function updatePassword(session, password) {
 export async function fetchAgencyBySlug(slug) {
   const data = await req(
     'GET',
-    `/rest/v1/agencies?slug=eq.${encodeURIComponent(slug)}&select=id,name,slug,phone,owner_name,creci`,
+    `/rest/v1/agencies?slug=eq.${encodeURIComponent(slug)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
     null,
     null
   );
@@ -174,7 +176,7 @@ export async function fetchPropertiesByAgency(agencyId) {
   // PostgREST embedded filter: use the resource-embedding filter syntax
   return req(
     'GET',
-    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,creci,slug))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc`,
+    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc`,
     null,
     null
   );
@@ -209,7 +211,7 @@ export async function fetchProperties() {
   // Using LEFT JOIN (no !inner) so properties without offers still appear
   return req(
     'GET',
-    '/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone,creci,slug))&order=created_at.desc',
+    '/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc',
     null,
     null
   );
