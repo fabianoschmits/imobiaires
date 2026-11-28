@@ -44,13 +44,15 @@ let nearbyCenter = null;
  */
 const all = () => {
   if (supabaseProps) {
-    // Merge local offers on top of Supabase props
-    return supabaseProps.map((p) => ({
-      ...p,
-      offers: [...p.offers, ...extra.filter((o) => o.id === p.id)].sort(
-        (a, b) => a.price - b.price
-      ),
-    }));
+    // Merge local offers on top of Supabase props and exclude properties without valid offers (> 0)
+    return supabaseProps
+      .map((p) => ({
+        ...p,
+        offers: [...p.offers, ...extra.filter((o) => o.id === p.id)].sort(
+          (a, b) => a.price - b.price
+        ),
+      }))
+      .filter((p) => p.offers.length > 0 && p.offers[0].price > 0);
   }
   return getAllProperties(mine, extra);
 };
@@ -714,8 +716,8 @@ window.addEventListener('resize', () => mapCtrl.invalidateSize());
       if (initialId && all().some((p) => p.id === initialId)) select(initialId);
     }
   } catch (err) {
-    // Fall back to seed data silently
-    console.warn('ImobiAires: usando dados locais (Supabase indisponível):', err.message);
+    console.error('ImobiAires: falha ao carregar imóveis do Supabase:', err.message);
+    toast('Não foi possível conectar ao servidor de imóveis. Tente recarregar a página.');
   }
 })();
 

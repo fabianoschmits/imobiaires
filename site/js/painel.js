@@ -332,7 +332,8 @@ function setupPhotoUpload() {
     const delBtn = e.target.closest('[data-del-photo]');
     if (delBtn) {
       e.stopPropagation();
-      photoItems.splice(+delBtn.dataset.delPhoto, 1);
+      const [removed] = photoItems.splice(+delBtn.dataset.delPhoto, 1);
+      if (removed?.url?.startsWith('blob:')) URL.revokeObjectURL(removed.url);
       renderPhotoThumbs();
       return;
     }
@@ -532,7 +533,7 @@ $('propForm').onsubmit = async (e) => {
     const result = await upsertProperty(session, propPayload);
     const propId = editingId || result?.id;
 
-    if (myAgency) {
+    if (myAgency && (!adminMode || !editingId)) {
       await upsertOffer(session, {
         property_id: propId,
         agency_id: myAgency.id,

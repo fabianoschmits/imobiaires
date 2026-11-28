@@ -3,6 +3,7 @@
  * Uses the anon key (safe for browser). RLS enforces access control.
  */
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './env.js';
+import { writeStorage } from './storage.js';
 
 const H = (extra = {}) => ({
   apikey: SUPABASE_ANON_KEY,
@@ -15,19 +16,26 @@ function authHeader(session) {
   return session?.access_token ? { Authorization: 'Bearer ' + session.access_token } : {};
 }
 
-async function req(method, path, body, session, extraHeaders = {}, _retried = false) {
-  const res = await fetch(SUPABASE_URL + path, {
-    method,
-    headers: { ...H(authHeader(session)), ...extraHeaders },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+async function authFetch(url, options = {}, session = null, _retried = false) {
+  const headers = { ...H(authHeader(session)), ...(options.headers || {}) };
+  const res = await fetch(url, { ...options, headers });
   if (res.status === 401 && session?.refresh_token && !_retried) {
     const fresh = await refreshSession(session);
     if (fresh?.access_token) {
       Object.assign(session, fresh);
-      return req(method, path, body, session, extraHeaders, true);
+      writeStorage('sb-session', session);
+      return authFetch(url, options, session, true);
     }
   }
+  return res;
+}
+
+async function req(method, path, body, session, extraHeaders = {}) {
+  const res = await authFetch(
+    SUPABASE_URL + path,
+    { method, headers: extraHeaders, body: body ? JSON.stringify(body) : undefined },
+    session
+  );
   if (!res.ok) {
     const err = await res.text();
     throw new Error(`Supabase ${method} ${path} → ${res.status}: ${err}`);
@@ -87,15 +95,12 @@ export async function refreshSession(session) {
 }
 
 export async function signOut(session) {
-  await fetch(SUPABASE_URL + '/auth/v1/logout', {
-    method: 'POST',
-    headers: H(authHeader(session)),
-  });
+  await authFetch(SUPABASE_URL + '/auth/v1/logout', { method: 'POST' }, session);
 }
 
 export async function getUser(session) {
   if (!session?.access_token) return null;
-  const res = await fetch(SUPABASE_URL + '/auth/v1/user', { headers: H(authHeader(session)) });
+  const res = await authFetch(SUPABASE_URL + '/auth/v1/user', { method: 'GET' }, session);
   if (!res.ok) return null;
   return res.json();
 }
@@ -145,11 +150,11 @@ export async function updateAgency(session, agencyId, { name, owner_name, creci,
 }
 
 export async function updatePassword(session, password) {
-  const res = await fetch(SUPABASE_URL + '/auth/v1/user', {
-    method: 'PUT',
-    headers: H(authHeader(session)),
-    body: JSON.stringify({ password }),
-  });
+  const res = await authFetch(
+    SUPABASE_URL + '/auth/v1/user',
+    { method: 'PUT', body: JSON.stringify({ password }) },
+    session
+  );
   const data = await res.json();
   if (!res.ok || data.error) throw new Error(data.msg || data.error_description || data.error || 'Erro ao atualizar senha');
   return data;
@@ -294,16 +299,13 @@ export async function upsertOffer(session, { property_id, agency_id, deal_type, 
 
 /* ─── Storage ─── */
 export async function uploadPhoto(session, file, propertyId) {
-  const path = `${session.user.id}/${propertyId || 'tmp'}-${Date.now()}.jpg`;
-  const res = await fetch(`${SUPABASE_URL}/storage/v1/object/property-photos/${path}`, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: 'Bearer ' + session.access_token,
-      'Content-Type': 'image/jpeg',
-    },
-    body: file,
-  });
+  const uid = crypto.randomUUID().slice(0, 8);
+  const path = `${session.user.id}/${propertyId || 'tmp'}-${Date.now()}-${uid}.jpg`;
+  const res = await authFetch(
+    `${SUPABASE_URL}/storage/v1/object/property-photos/${path}`,
+    { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: file },
+    session
+  );
   if (!res.ok) throw new Error('Upload falhou: ' + (await res.text()));
   return `${SUPABASE_URL}/storage/v1/object/public/property-photos/${path}`;
 }
