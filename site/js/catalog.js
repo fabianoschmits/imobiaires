@@ -75,6 +75,21 @@ export function getAllProperties(mine, extra) {
 
 export const getMinPrice = (p) => p.offers[0].price;
 
+export function formatRefCode(p) {
+  if (!p) return '';
+  if (p.ref_code) return p.ref_code;
+  const id = String(p.id || '');
+  if (id.length <= 6) return id;
+  const prefixMap = { Terreno: 'T', Casa: 'C', Apartamento: 'A', Comercial: 'M', 'Área': 'M', Rural: 'R' };
+  const prefix = prefixMap[p.type] || 'I';
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  const num = String((hash % 900) + 100);
+  return `${prefix}${num}`;
+}
+
 export const getCompactPrice = (p) =>
   p.deal === 'Aluguel'
     ? money(getMinPrice(p)) + '/mês'

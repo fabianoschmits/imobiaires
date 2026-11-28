@@ -1,6 +1,6 @@
 'use strict';
 import { signIn, signUp, signOut, refreshSession, createAgency, updateAgency, updatePassword, getMyAgency, fetchMyProperties, upsertProperty, uploadPhoto, deleteProperty, upsertOffer, isAdmin } from './supabase.js';
-import { money, fmt, esc, renderIllustration } from './catalog.js';
+import { money, fmt, esc, renderIllustration, formatRefCode } from './catalog.js';
 import { readStorage, writeStorage } from './storage.js';
 import { icon } from './icons.js';
 
@@ -204,6 +204,7 @@ function renderPropGrid() {
           <span class="prop-card-tag">${esc(p.type)} · ${esc(p.deal)}</span>
         </div>
         <div class="prop-card-body">
+          <div class="eyebrow" style="font-size:11px;margin-bottom:2px">Ref. ${esc(formatRefCode(p))}</div>
           <p class="prop-card-title">${esc(p.title)}</p>
           <div class="prop-card-loc">${icon('pin')}<span>${esc(p.district)} · Venâncio Aires</span></div>
           ${agencyLabel}

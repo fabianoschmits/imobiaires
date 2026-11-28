@@ -9,6 +9,7 @@ import {
   sortAndBoundProperties,
   renderIllustration,
   fromSupabaseRow,
+  formatRefCode,
 } from './catalog.js';
 import { createMapController } from './map.js';
 import { fetchProperties } from './supabase.js';
@@ -283,7 +284,7 @@ function select(id, fly = true) {
     carouselControls +
     '<span class="tag">' + esc(p.type) + ' · ' + esc(p.deal) + '</span>' +
     '</div><div class="eyebrow" style="margin-top:14px">Ref. ' +
-    esc(p.id) + (p.is_demo ? ' · Demonstrativo' : '') + '</div><h2 class="detailtitle">' + esc(p.title) + '</h2><div class="loc">' + icon('pin') + '<span>' +
+    esc(formatRefCode(p)) + (p.is_demo ? ' · Demonstrativo' : '') + '</div><h2 class="detailtitle">' + esc(p.title) + '</h2><div class="loc">' + icon('pin') + '<span>' +
     esc(p.district) + ' · Venâncio Aires, RS</span></div><div style="margin-top:12px" class="muted">' +
     (p.offers.length > 1 ? 'A partir de' : 'Preço anunciado') +
     '</div><div class="price detailprice">' + money(getMinPrice(p)) + (p.deal === 'Aluguel' ? '<small>/mês</small>' : '') +
