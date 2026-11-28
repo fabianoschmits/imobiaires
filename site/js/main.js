@@ -846,7 +846,28 @@ $('searchSuggest').addEventListener('click', (e) => {
     type = suggestVal;
     qa('[data-type]').forEach((x) => x.classList.toggle('active', x.dataset.type === type));
     $('search').value = '';
+    nearbyCenter = null;
     hideDetail();
+    // Fly to center of matching properties
+    const matched = getFiltered();
+    if (matched.length) {
+      const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
+      const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
+      mapCtrl.flyToAddress(avgLat, avgLng);
+    }
+    render();
+  } else if (suggestKind === 'district') {
+    // Filter to district, fly map to center of matching properties
+    $('search').value = suggestVal;
+    nearbyCenter = null;
+    hideDetail();
+    render();
+    const matched = getFiltered();
+    if (matched.length) {
+      const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
+      const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
+      mapCtrl.flyToAddress(avgLat, avgLng);
+    }
   } else if (suggestKind === 'address') {
     const nLat = Number(lat);
     const nLng = Number(lng);
@@ -854,6 +875,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     $('search').value = suggestVal;
     mapCtrl.flyToAddress(nLat, nLng);
     hideDetail();
+    render();
     const count = getFiltered().length;
     toast(
       count
@@ -862,7 +884,9 @@ $('searchSuggest').addEventListener('click', (e) => {
     );
   } else {
     $('search').value = suggestVal;
+    nearbyCenter = null;
     hideDetail();
+    render();
     const matched = getFiltered();
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;

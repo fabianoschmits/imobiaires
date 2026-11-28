@@ -123,15 +123,30 @@ export async function createAgency(session, { name, owner_name, creci, phone }) 
   return agency;
 }
 
-export async function updateAgency(session, agencyId, { name, owner_name, creci, phone }) {
+export async function updateAgency(session, agencyId, { name, owner_name, creci, phone, logo_url }) {
   const payload = { name, owner_name: owner_name || '', creci: creci || '', phone: phone || '' };
-  const data = await req(
-    'PATCH',
-    `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci`,
-    payload,
-    session
-  );
-  return data?.[0] || null;
+  // Only include logo_url if column exists (migration has been applied)
+  if (logo_url !== undefined) payload.logo_url = logo_url;
+  // Try with logo_url first, fall back without it if column doesn't exist yet
+  try {
+    const data = await req(
+      'PATCH',
+      `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
+      payload,
+      session
+    );
+    return data?.[0] || null;
+  } catch {
+    // Column might not exist yet — retry without logo_url
+    delete payload.logo_url;
+    const data = await req(
+      'PATCH',
+      `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci`,
+      payload,
+      session
+    );
+    return data?.[0] || null;
+  }
 }
 
 export async function updatePassword(session, password) {
@@ -168,13 +183,24 @@ export async function fetchPropertiesByAgency(agencyId) {
 export async function getMyAgency(session) {
   if (!session) return null;
   const userId = session.user?.id;
-  const data = await req(
-    'GET',
-    `/rest/v1/agency_members?user_id=eq.${userId}&select=agency_id,role,agencies(*)`,
-    null,
-    session
-  );
-  return data?.[0]?.agencies || null;
+  // Try with logo_url first (after migration), fall back to without it
+  try {
+    const data = await req(
+      'GET',
+      `/rest/v1/agency_members?user_id=eq.${userId}&select=agency_id,role,agencies(id,name,slug,phone,owner_name,creci,logo_url)`,
+      null,
+      session
+    );
+    return data?.[0]?.agencies || null;
+  } catch {
+    const data = await req(
+      'GET',
+      `/rest/v1/agency_members?user_id=eq.${userId}&select=agency_id,role,agencies(id,name,slug,phone,owner_name,creci)`,
+      null,
+      session
+    );
+    return data?.[0]?.agencies || null;
+  }
 }
 
 /* ─── Properties (public map) ─── */
@@ -218,13 +244,16 @@ export async function fetchMyProperties(session, agencyId, adminMode = false) {
 export async function upsertProperty(session, prop) {
   const method = prop.id ? 'PATCH' : 'POST';
   const newId = !prop.id ? crypto.randomUUID() : null;
-  const payload = { ...prop, created_by: session.user.id };
-  if (newId) payload.id = newId;
+  // On PATCH (edit), preserve the original created_by — don't overwrite with admin's id
+  const payload = method === 'POST'
+    ? { ...prop, id: newId, created_by: session.user.id }
+    : { ...prop };
+  // Remove id from payload on PATCH (it's in the URL filter already)
+  if (method === 'PATCH') delete payload.id;
   const path = prop.id
     ? `/rest/v1/properties?id=eq.${prop.id}`
     : '/rest/v1/properties?select=id';
   const data = await req(method, path, payload, session);
-  // For new props, return the payload id directly (most reliable)
   if (method === 'POST') return { id: newId, ...(data?.[0] || {}) };
   return prop;
 }
