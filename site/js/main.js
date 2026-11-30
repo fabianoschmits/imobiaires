@@ -84,6 +84,7 @@ function isMobile() {
 
 function setPanel(v) {
   $('panel').classList.toggle('open', v);
+  if (v && !$('cards').hidden) renderList();
   $('mobileToggle').innerHTML = v
     ? icon('map') + ' Mapa'
     : icon('list') + ' Lista';
@@ -122,7 +123,7 @@ function haversine(lat1, lng1, lat2, lng2) {
 const NEARBY_RADIUS_M = 700;
 
 const mapCtrl = createMapController({
-  onRender: () => render(),
+  onRender: () => scheduleViewportUpdate(),
   onSelect: (id, fly, offerId) => select(id, fly, offerId),
   onMapError: (show) => {
     $('mapError').hidden = !show;
@@ -149,26 +150,15 @@ function getFiltered() {
   );
 }
 
-function render() {
-  const filtered = getFiltered();
-  const list = sortAndBoundProperties(filtered, {
-    map: mapCtrl.getMap(),
-    withinBounds: $('within').checked,
-    sort: $('sort').value,
-  });
+const LIST_BATCH_SIZE = 40;
+let filteredProperties = [];
+let visibleProperties = [];
+let listLimit = LIST_BATCH_SIZE;
+let listDirty = true;
+let viewportFrame = null;
 
-  $('count').textContent = list.length + ' ' + (list.length === 1 ? 'imóvel' : 'imóveis');
-  $('savedCount').textContent = fav.size ? '(' + fav.size + ')' : '';
-  $('compareCount').textContent = comp.size ? '(' + comp.size + ')' : '';
-  $('dockText').textContent = comp.size + ' de 3 selecionados';
-  $('compareDock').hidden = !comp.size;
-  $('openCompare').disabled = comp.size < 2;
-
-  $('cards').innerHTML = list.length
-    ? list
-        .map(
-          (p) =>
-            '<article data-open="'+esc(p.id)+'" class="card ' +
+function renderCard(p) {
+  return '<article data-open="'+esc(p.id)+'" class="card ' +
             (active === p.id ? 'selected' : '') +
             '"><div class="cardphoto" data-open="' +
             p.id +
@@ -211,12 +201,77 @@ function render() {
             p.id +
             '">' +
             (comp.has(p.id) ? icon('check') + ' Comparando' : icon('plus') + ' Comparar') +
-            '</button></div></div></article>'
-        )
-        .join('')
-    : '<div class="empty"><strong>Nenhum imóvel encontrado</strong><p>Experimente limpar os filtros ou ampliar a área do mapa.</p><button type="button" class="secondary" id="emptyReset">Limpar busca</button></div>';
+            '</button></div></div></article>';
+}
 
-  mapCtrl.renderMarkers(filtered, active, activeOfferId);
+function renderCounters() {
+  const list = visibleProperties;
+  $('count').textContent = list.length + ' ' + (list.length === 1 ? 'imóvel' : 'imóveis');
+  $('savedCount').textContent = fav.size ? '(' + fav.size + ')' : '';
+  $('compareCount').textContent = comp.size ? '(' + comp.size + ')' : '';
+  $('dockText').textContent = comp.size + ' de 3 selecionados';
+  $('compareDock').hidden = !comp.size;
+  $('openCompare').disabled = comp.size < 2;
+}
+
+function renderList() {
+  if ($('cards').hidden || (isMobile() && !$('panel').classList.contains('open'))) return;
+  if (!listDirty) return;
+  listDirty = false;
+  const list = visibleProperties;
+  $('cards').innerHTML = list.length
+    ? list.slice(0,listLimit).map(renderCard).join('')
+    : '<div class="empty"><strong>Nenhum imóvel encontrado</strong><p>Experimente limpar os filtros ou ampliar a área do mapa.</p><button type="button" class="secondary" id="emptyReset">Limpar busca</button></div>';
+  appendMoreButton();
+}
+
+function appendMoreButton() {
+  if (listLimit >= visibleProperties.length) return;
+  const button = document.createElement('button');
+  button.type='button'; button.className='secondary list-more';
+  button.textContent='Mostrar mais imóveis ('+Math.min(listLimit,visibleProperties.length)+' de '+visibleProperties.length+')';
+  button.onclick = e => {
+    e.stopPropagation(); button.remove();
+    const next = visibleProperties.slice(listLimit,listLimit+LIST_BATCH_SIZE);
+    listLimit += LIST_BATCH_SIZE;
+    $('cards').insertAdjacentHTML('beforeend',next.map(renderCard).join(''));
+    appendMoreButton();
+  };
+  $('cards').append(button);
+}
+
+function updateVisibleProperties() {
+  const next = sortAndBoundProperties(filteredProperties, {
+    map:mapCtrl.getMap(), withinBounds:$('within').checked, sort:$('sort').value,
+  });
+  if (next.length!==visibleProperties.length || next.some((p,i)=>p.id!==visibleProperties[i]?.id)) {
+    listDirty = true; listLimit = LIST_BATCH_SIZE;
+  }
+  visibleProperties = next;
+}
+
+function scheduleViewportUpdate() {
+  if (viewportFrame!==null) return;
+  viewportFrame = requestAnimationFrame(() => {
+    viewportFrame = null;
+    if ($('within').checked) updateVisibleProperties();
+    renderCounters();
+    renderList();
+  });
+}
+
+function renderMap() {
+  mapCtrl.renderMarkers(filteredProperties,active,activeOfferId);
+}
+
+// Full updates are reserved for data or filter changes, never pan, zoom or selection.
+function render() {
+  filteredProperties = getFiltered();
+  listDirty = true; listLimit = LIST_BATCH_SIZE;
+  updateVisibleProperties();
+  renderCounters();
+  renderMap();
+  renderList();
 }
 
 function select(id, fly = true, offerId = activeOfferId) {
@@ -343,7 +398,9 @@ function select(id, fly = true, offerId = activeOfferId) {
   $('panel').scrollTop = 0;
   const pc = $('panelClose');
   if (pc) pc.hidden = false;
-  render();
+  mapCtrl.setSelection(active,activeOfferId);
+  renderCounters();
+  listDirty = true;
 }
 
 function refreshDetail() {
@@ -681,7 +738,7 @@ const initialId = (new URLSearchParams(location.search).get('imovel') || new URL
 const initialOfferId = (new URLSearchParams(location.search).get('oferta') || new URLSearchParams(location.search).get('offer'));
 if (initialId && all().some((p) => p.id === initialId)) select(initialId,true,initialOfferId);
 if (!initialId && isMobile()) setPanel(false);
-window.addEventListener('resize', () => mapCtrl.invalidateSize());
+window.addEventListener('resize', () => { mapCtrl.invalidateSize(); renderList(); });
 
 /* â”€â”€â”€ Load from Supabase (non-blocking) â”€â”€â”€ */
 (async () => {
@@ -893,7 +950,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.search')) $('searchSuggest').hidden = true;
   if (
     active &&
-    !e.target.closest('#panel, [data-open], .t360-marker, .leaflet-marker-icon, .leaflet-popup, dialog')
+    !e.composedPath().some(node => node instanceof Element && node.matches('#panel, [data-open], .t360-marker, .leaflet-marker-icon, .leaflet-popup, dialog'))
   ) {
     hideDetail();
     if (isMobile()) setPanel(false);

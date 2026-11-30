@@ -12,6 +12,24 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   let drawing = false;
   let points = [];
   let drawLayer = null;
+  const markers = new Map(), polygons = new Map();
+  let selectedProperty = null, selectedOffer = null;
+  let viewportFrame = null;
+  let compactRegions = null;
+
+  function scheduleViewportUpdate() {
+    if (drawing || viewportFrame !== null) return;
+    viewportFrame = requestAnimationFrame(() => {
+      viewportFrame = null;
+      updatePolygons();
+      const compact = map.getZoom() < 14;
+      if (compact !== compactRegions) {
+        compactRegions = compact;
+        for (const marker of markers.values()) if (marker.mapItem.regional) marker.setIcon(markerIcon(marker.mapItem));
+      }
+      onRender();
+    });
+  }
 
   function init() {
     if (!window.L) {
@@ -23,7 +41,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     map = L.map('map', { zoomControl: false, maxZoom: 22 }).setView(CENTER, 14);
     satLayer = L.tileLayer(MAP_PROVIDERS.satellite.url, {
       maxZoom: 22,
-      maxNativeZoom: MAP_PROVIDERS.satellite.maxNativeZoom, // 19
+      maxNativeZoom: 19,
       attribution: MAP_PROVIDERS.satellite.attribution,
     });
     streetLayer = L.tileLayer(MAP_PROVIDERS.street.url, {
@@ -36,7 +54,24 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     map.attributionControl.addAttribution('Geocodificação: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
-    group = L.layerGroup().addTo(map);
+    group = L.markerClusterGroup({
+      animate: false, animateAddingMarkers: false,
+      showCoverageOnHover: false, zoomToBoundsOnClick: false, spiderfyOnMaxZoom: false,
+      maxClusterRadius: zoom => zoom < 17 ? 140 : 110,
+      spiderfyDistanceMultiplier: 2.6,
+      spiderLegPolylineOptions: {color:'#244D85', weight:1.2, opacity:0.55},
+      iconCreateFunction: cluster => {
+        const rows = cluster.getAllChildMarkers().flatMap(marker => markerRows(marker));
+        const properties = new Set(rows.map(row => row.property.id)).size;
+        const offers = new Set(rows.map(row => row.offer.id)).size;
+        const title = properties+' imóveis · '+offers+' ofertas';
+        return L.divIcon({className:'t360-marker offer-cluster',
+          html:'<span class="pin cluster-count" aria-label="'+esc(title)+'" title="'+esc(title)+'">'+offers+'<small> ofertas</small></span>',
+          iconSize:[96,38], iconAnchor:[48,38]});
+      },
+    }).addTo(map);
+    group.on('clusterclick', openCluster);
+    map.on('movestart zoomstart', () => group.unspiderfy());
 
     let errors = 0;
     satLayer.on('tileerror', () => {
@@ -47,9 +82,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
       errors = 0;
     });
     streetLayer.on('tileload', () => onMapError(false));
-    map.on('moveend zoomend', () => {
-      if (!drawing) onRender();
-    });
+    map.on('moveend zoomend', scheduleViewportUpdate);
     map.on('click', (e) => {
       if (drawing) {
         points.push([e.latlng.lat, e.latlng.lng]);
@@ -92,38 +125,139 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     }
   }
 
+  function markerRows(marker) {
+    const item = marker.mapItem;
+    return item.regional ? item.rows : [{property:item.property, offer:item.offer}];
+  }
+
+  function makePopup(rows, label) {
+    const content = document.createElement('div');
+    content.className = 'regional-popup';
+    const title = document.createElement('strong');
+    title.textContent = label+' — '+new Set(rows.map(row=>row.property.id)).size+' imóveis · '+rows.length+' ofertas';
+    content.append(title);
+    let shown = 0;
+    const more = document.createElement('button');
+    more.type = 'button'; more.className = 'secondary popup-more';
+    more.textContent = 'Mostrar mais ofertas';
+    function appendBatch() {
+      const batch = document.createDocumentFragment();
+      for (const row of rows.slice(shown, shown+30)) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'regional-offer';
+        button.textContent = row.property.title+' · '+row.offer.agency+' · '+getCompactPrice({...row.property,deal:row.offer.deal_type||row.property.deal,offers:[row.offer]});
+        button.onclick = e => { e.stopPropagation(); onSelect(row.property.id,false,row.offer.id); };
+        batch.append(button);
+      }
+      shown += 30;
+      more.remove(); content.append(batch);
+      if (shown < rows.length) content.append(more);
+    }
+    more.onclick = e => { e.stopPropagation(); appendBatch(); };
+    appendBatch();
+    L.DomEvent.disableClickPropagation(content);
+    L.DomEvent.disableScrollPropagation(content);
+    return content;
+  }
+
+  function openCluster(event) {
+    if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
+    const cluster = event.layer, children = cluster.getAllChildMarkers();
+    const rows = children.flatMap(markerRows);
+    // Regional references never spiderfy: their point always represents the original region.
+    if (map.getZoom() >= 17 && children.length <= 8 && children.every(marker=>!marker.mapItem.regional)) {
+      cluster.spiderfy();
+      return;
+    }
+    const bounds = cluster.getBounds();
+    const targetZoom = Math.min(map.getMaxZoom(), map.getBoundsZoom(bounds, false, L.point(100,100)));
+    if (map.getZoom() < 17 && targetZoom > map.getZoom()) {
+      map.fitBounds(bounds, {padding:[50,50], maxZoom:Math.min(17,targetZoom)});
+      return;
+    }
+    const label = children.every(marker=>marker.mapItem.regional) ? 'Regiões com localização aproximada' : 'Ofertas nesta área';
+    L.popup({maxHeight:280, maxWidth:320}).setLatLng(cluster.getLatLng()).setContent(makePopup(rows,label)).openOn(map);
+  }
+
+  function markerIcon(item) {
+    if (item.regional) {
+      const count = new Set(item.rows.map(row=>row.property.id)).size;
+      return L.divIcon({className:'t360-marker', html:'<span class="pin regional"><span aria-hidden="true">≈</span> '+(map.getZoom()<14 ? count+(count===1?' imóvel':' imóveis') : esc(item.label)+' · '+count)+'</span>',iconSize:[160,38],iconAnchor:[80,38]});
+    }
+    const {property:p,offer} = item;
+    const selected = selectedProperty === p.id && (!selectedOffer || selectedOffer === offer.id);
+    const agency = offer.agency || '';
+    return L.divIcon({className:'t360-marker',
+      html:'<span class="pin '+(selected?'active ':'')+'">'+getPinIcon({...p,deal:offer.deal_type||p.deal})+'<span class="pin-price">'+esc(getCompactPrice({...p,deal:offer.deal_type||p.deal,offers:[offer]}))+'<small class="pin-agency">'+esc(agency.length>18?agency.slice(0,17)+'…':agency)+'</small></span></span>',
+      iconSize:[110,38], iconAnchor:[55,38]});
+  }
+
+  function setSelection(propertyId, offerId) {
+    const oldProperty = selectedProperty, oldOffer = selectedOffer;
+    selectedProperty = propertyId; selectedOffer = offerId;
+    if (!propertyId) group?.unspiderfy();
+    for (const marker of markers.values()) {
+      const item = marker.mapItem;
+      if (item.regional) continue;
+      if ((item.property.id === oldProperty && (!oldOffer || oldOffer === item.offer.id)) ||
+          (item.property.id === propertyId && (!offerId || offerId === item.offer.id))) {
+        marker.setIcon(markerIcon(item));
+        marker.setZIndexOffset(item.property.id===propertyId && (!offerId || offerId===item.offer.id) ? 1000 : 0);
+      }
+    }
+  }
+
+  function updatePolygons() {
+    if (!map || drawing) return;
+    for (const polygon of polygons.values()) {
+      if (map.getZoom() >= 16) { if (!map.hasLayer(polygon)) polygon.addTo(map); }
+      else if (map.hasLayer(polygon)) map.removeLayer(polygon);
+    }
+  }
+
   function renderMarkers(properties, activeId, activeOfferId) {
     if (!map || drawing) return;
-    group.clearLayers();
+    setSelection(activeId, activeOfferId);
     const located = properties.filter(hasLocation);
-    const layout = layoutOffers(located, map.getZoom(), p => map.latLngToContainerPoint([p.lat,p.lng]));
-    for (const p of located) {
-      if (p.origin !== 'imported' && p.points?.length >= 3 && map.getZoom() >= 16) {
-        L.polygon(p.points,{color:'#63ebad',fillColor:'#36b98b',fillOpacity:.25,weight:2,dashArray:'5 4',bubblingMouseEvents:false}).addTo(group).on('click',()=>onSelect(p.id,false,p.offers[0]?.id));
-      }
+    const layout = layoutOffers(located), wanted = new Set(layout.map(item=>item.key));
+    const removed = [], added = [];
+    for (const [key,marker] of markers) {
+      if (!wanted.has(key)) { removed.push(marker); markers.delete(key); }
     }
+    if (removed.length) group.removeLayers(removed);
     for (const item of layout) {
-      const position = map.containerPointToLatLng(item.point);
-      if(item.rows) {
-        const first=item.rows[0].property;
-        if(item.anchor&&(item.point.x!==item.anchor.x||item.point.y!==item.anchor.y))L.polyline([map.containerPointToLatLng(item.anchor),position],{color:'#526c93',weight:1,opacity:.6,dashArray:'3 4',interactive:false}).addTo(group);
-        const label=item.regional ? (first.location_precision==='street' ? first.address || 'Rua aproximada' : first.district || 'Região') : 'Ofertas nesta área';
-        const marker=L.marker(position,{bubblingMouseEvents:false,icon:L.divIcon({className:'t360-marker',html:'<span class="pin regional">'+esc(label)+' · '+item.rows.length+'</span>',iconSize:[180,38],iconAnchor:[90,19]}),title:label}).addTo(group);
-        if(!item.regional&&item.rows.length<=8&&map.getZoom()<17){marker.on('click',()=>map.setView([first.lat,first.lng],17));continue;}
-        const content=document.createElement('div'); content.className='regional-popup';
-        const countProperties=new Set(item.rows.map(row=>row.property.id)).size;
-        const title=document.createElement('strong');title.textContent=label+' — '+countProperties+' imóveis · '+item.rows.length+' ofertas'+(item.regional?' · Localização aproximada '+(first.location_precision==='street'?'da rua':'do bairro/localidade'):'');content.append(title);
-        for(const row of item.rows) {const button=document.createElement('button');button.type='button';button.textContent=row.property.title+' · '+row.offer.agency+' · '+getCompactPrice({...row.property,deal:row.offer.deal_type||row.property.deal,offers:[row.offer]});button.style.cssText='display:block;margin-top:8px';button.onclick=e=>{e.stopPropagation();onSelect(row.property.id,false,row.offer.id);};content.append(button);}
-        L.DomEvent.disableClickPropagation(content);
-        marker.bindPopup(content,{maxHeight:260});
+      let marker = markers.get(item.key);
+      if (marker) {
+        const old = marker.mapItem;
+        marker.mapItem = item;
+        if (old.lat!==item.lat || old.lng!==item.lng) {
+          group.removeLayer(marker); marker.setLatLng([item.lat,item.lng]); added.push(marker);
+        }
+        if (JSON.stringify(old)!==JSON.stringify(item)) marker.setIcon(markerIcon(item));
         continue;
       }
-      const {property:p,offer}=item;
-      if(item.point.x!==item.anchor.x || item.point.y!==item.anchor.y) L.polyline([[p.lat,p.lng],position],{color:'#244D85',weight:1.5,opacity:.7,interactive:false}).addTo(group);
-      const selected=activeId===p.id && (!activeOfferId || activeOfferId===offer.id);
-      const icon=L.divIcon({className:'t360-marker',html:'<span class="pin '+(selected?'active ':'')+(['interpolated'].includes(p.location_precision)?'approximate ':'')+'">'+getPinIcon({...p,deal:offer.deal_type||p.deal})+'<span class="pin-price">'+esc(getCompactPrice({...p,deal:offer.deal_type||p.deal,offers:[offer]}))+'<small class="pin-agency">'+esc(offer.agency.length>18?offer.agency.slice(0,17)+'…':offer.agency)+'</small>'+'</span></span>',iconSize:[110,38],iconAnchor:[55,19]});
-      L.marker(position,{icon,title:p.title+' — '+offer.agency+' — '+locationLabel(p),keyboard:true,bubblingMouseEvents:false,zIndexOffset:selected?1000:0}).addTo(group).on('click',()=>onSelect(p.id,false,offer.id));
+      marker = L.marker([item.lat,item.lng],{icon:markerIcon(item),bubblingMouseEvents:false,
+        title:item.regional ? item.label+' — Localização aproximada '+(item.rows[0].property.location_precision==='street'?'da rua':'do bairro/localidade') : item.property.title+' — '+item.offer.agency+' — '+locationLabel(item.property),
+        keyboard:true, autoPanOnFocus:false});
+      marker.mapItem = item;
+      if (item.regional) marker.bindPopup(()=>makePopup(marker.mapItem.rows, marker.options.title),{maxHeight:280,maxWidth:320});
+      else marker.on('click',event=>{
+        if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
+        onSelect(marker.mapItem.property.id,false,marker.mapItem.offer.id);
+      });
+      markers.set(item.key,marker); added.push(marker);
     }
+    if (added.length) group.addLayers(added);
+    // Counts may change while a regional marker itself keeps the same reference.
+    group.refreshClusters();
+    const polygonIds = new Set();
+    for (const p of located) {
+      if (p.origin==='imported' || !(p.points?.length>=3)) continue;
+      polygonIds.add(p.id);
+      if (!polygons.has(p.id)) polygons.set(p.id,L.polygon(p.points,{color:'#63ebad',fillColor:'#36b98b',fillOpacity:.25,weight:2,dashArray:'5 4',bubblingMouseEvents:false}).on('click',()=>onSelect(p.id,false,p.offers[0]?.id)));
+    }
+    for (const [id,polygon] of polygons) if (!polygonIds.has(id)) {map.removeLayer(polygon);polygons.delete(id);}
+    updatePolygons();
   }
 
   function flyTo(lat, lng, precision) {
@@ -171,7 +305,8 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     if (!map) return false;
     drawing = true;
     points = [];
-    group.clearLayers();
+    map.removeLayer(group);
+    for (const polygon of polygons.values()) map.removeLayer(polygon);
     drawLayer = L.layerGroup().addTo(map);
     map.getContainer().style.cursor = 'crosshair';
     return true;
@@ -211,6 +346,8 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     drawing = false;
     if (drawLayer) map.removeLayer(drawLayer);
     map.getContainer().style.cursor = '';
+    group.addTo(map);
+    updatePolygons();
     return result;
   }
 
@@ -219,6 +356,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     getMap: () => map,
     setLayer,
     renderMarkers,
+    setSelection,
     flyTo,
     flyToAddress,
     clearGeoMarker,
