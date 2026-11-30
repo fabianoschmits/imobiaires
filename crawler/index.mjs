@@ -1,3 +1,4 @@
+import { collectAgencyProfile,PROFILE_SOURCE_IDS } from './services/agency-profile.mjs';
 import { safeMessage,log } from './utils/logger.mjs';
 import { readFile,writeFile,mkdir } from 'node:fs/promises';
 import { openSync,writeFileSync,readFileSync,unlinkSync,mkdirSync } from 'node:fs';
@@ -11,7 +12,8 @@ import { geocode,geocodingPriority } from './services/geocoding.mjs';
 import { findDuplicates } from './services/deduplicator.mjs';
 import { database,checked } from './services/supabase.mjs';
 import { settings } from './config/settings.mjs';
-const {values:args}=parseArgs({options:{source:{type:'string'},'dry-run':{type:'boolean'},limit:{type:'string'},'geocode-only':{type:'boolean'},discover:{type:'boolean'},resume:{type:'boolean'},'seed-sources':{type:'boolean'},'ignore-frequency':{type:'boolean'}}});
+const {values:args}=parseArgs({options:{source:{type:'string'},'dry-run':{type:'boolean'},limit:{type:'string'},'geocode-only':{type:'boolean'},'agency-profiles-only':{type:'boolean'},discover:{type:'boolean'},resume:{type:'boolean'},'seed-sources':{type:'boolean'},'ignore-frequency':{type:'boolean'}}});
+if(args['agency-profiles-only']&&args['geocode-only'])throw new Error('Escolha perfis comerciais ou geocodificação, separadamente');
 const configured=JSON.parse(await readFile(new URL('./config/sources.json',import.meta.url),'utf8'));
 const dry=!!args['dry-run'];const limit=args.limit?Number(args.limit):settings.maxListings;
 if(!Number.isInteger(limit)||limit<1)throw new Error('--limit deve ser um inteiro positivo');
@@ -39,7 +41,7 @@ try{
 let sources=dry?configured.filter(s=>s.enabled):checked(await db.from('import_sources').select('*').eq('enabled',true));
 if(args.source)sources=sources.filter(s=>s.id===args.source);
 if(args.source&&!sources.length)throw new Error('Fonte não habilitada ou inexistente');
-const requests=db?checked(await db.rpc('claim_import_requests',{p_source:args.source||null,p_geocode_only:!!args['geocode-only']})):[];
+const requests=db?checked(await db.rpc('claim_import_requests',{p_source:args.source||null,p_geocode_only:!!args['geocode-only'],p_agency_profiles_only:!!args['agency-profiles-only']})):[];
 const reports=[];
 async function runGeo(){
  if(!db)return {pending:true,reason:'dry-run sem banco'};
@@ -55,7 +57,7 @@ async function runGeo(){
   }catch{checked(await db.from('geocoding_queue').update({status:'temporary_error',attempts:job.attempts+1,last_error:'temporary_error',next_attempt_at:new Date(Date.now()+86400000).toISOString()}).eq('property_id',row.id));}
  }return {processed,located,quota,requests:geoBudget.requests||0};
 }
-if(!args['geocode-only'])for(const source of sources){
+if(!args['geocode-only']&&!args['agency-profiles-only'])for(const source of sources){
  const requested=requests.some(r=>r.kind==='sync'&&(!r.source_id||r.source_id===source.id));
  if(db&&!requested&&!args.source&&!args['ignore-frequency']&&source.last_successful_sync&&Date.now()-Date.parse(source.last_successful_sync)<source.sync_interval_minutes*60000)continue;
  let run=null;const sample=[];let accepted=0,review=0,writeErrors=0;const out={source:source.id,dryRun:dry};
@@ -90,9 +92,16 @@ if(!args['geocode-only'])for(const source of sources){
  await mkdir(new URL('./.local/',import.meta.url),{recursive:true});await writeFile(new URL(`./.local/${source.id}-sample.json`,import.meta.url),JSON.stringify(sample,null,2));
  reports.push(out);log(out);
 }
-if(!dry)reports.push({geocoding:await runGeo()});
-if(db&&settings.publish){assertLease();let after='';let totals={processed:0,published:0,blocked:0};for(let page=0;page<1000;page++){const r=checked(await db.rpc('publish_eligible_imports',{p_limit:100,p_after:after}));for(const key of Object.keys(totals))totals[key]+=Number(r[key]||0);if(!r.next_after||r.next_after===after)break;after=r.next_after;if(!r.remaining)break;}reports.push({publication:totals});}
-for(const request of requests){const relevant=request.kind==='geocode'?reports.filter(r=>r.geocoding):reports.filter(r=>!r.geocoding&&(!request.source_id||r.source===request.source_id));const failed=!relevant.length||relevant.some(r=>r.error||r.writeErrors||r.errors||['failed','partial','suspect'].includes(r.status)||r.geocoding?.pending);checked(await db.from('import_requests').update({status:failed?'failed':'complete',finished_at:new Date().toISOString(),result:{reports:relevant,message:failed?'Coleta incompleta, fonte desabilitada ou configuração pendente; consulte execuções.':'Worker finalizado'}}).eq('id',request.id).eq('status','processing'));}
+if(!args['geocode-only'])for(const source of sources.filter(s=>PROFILE_SOURCE_IDS.includes(s.id))){
+ const requested=requests.some(r=>r.kind==='agency_profiles'&&(!r.source_id||r.source_id===source.id));
+ if(!args['agency-profiles-only']&&!requested)continue;
+ const out={source:source.id,kind:'agency_profiles',dryRun:dry};
+ try{assertLease();const result=await collectAgencyProfile(source);Object.assign(out,result);if(db){assertLease();checked(await db.rpc('sync_agency_profile',{p_source_id:source.id,p_profile:result.profile}));}}catch(e){out.error=safeMessage(e.message);}
+ reports.push(out);log(out);
+}
+if(!dry&&!args['agency-profiles-only'])reports.push({geocoding:await runGeo()});
+if(db&&settings.publish&&!args['agency-profiles-only']){assertLease();let after='';let totals={processed:0,published:0,blocked:0};for(let page=0;page<1000;page++){const r=checked(await db.rpc('publish_eligible_imports',{p_limit:100,p_after:after}));for(const key of Object.keys(totals))totals[key]+=Number(r[key]||0);if(!r.next_after||r.next_after===after)break;after=r.next_after;if(!r.remaining)break;}reports.push({publication:totals});}
+for(const request of requests){const relevant=request.kind==='geocode'?reports.filter(r=>r.geocoding):reports.filter(r=>!r.geocoding&&(request.kind==='agency_profiles'?r.kind==='agency_profiles':r.kind!=='agency_profiles')&&(!request.source_id||r.source===request.source_id));const failed=!relevant.length||relevant.some(r=>r.error||r.writeErrors||r.errors||['failed','partial','suspect'].includes(r.status)||r.geocoding?.pending);checked(await db.from('import_requests').update({status:failed?'failed':'complete',finished_at:new Date().toISOString(),result:{reports:relevant,message:failed?'Coleta incompleta, fonte desabilitada ou configuração pendente; consulte execuções.':'Worker finalizado'}}).eq('id',request.id).eq('status','processing'));}
 await mkdir(new URL('./.local/',import.meta.url),{recursive:true});await writeFile(new URL('./.local/last-report.json',import.meta.url),JSON.stringify(reports,null,2));
 if(reports.some(r=>r.error||r.writeErrors||r.errors))process.exitCode=1;
 

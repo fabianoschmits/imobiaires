@@ -2,6 +2,7 @@ name: ImobiAires Sync
 on:
   schedule:
     - cron: '0 3,9,15,21 * * *'
+    - cron: '30 5 * * 1'
   workflow_dispatch:
     inputs:
       source:
@@ -16,6 +17,10 @@ on:
         type: string
       geocode_only:
         description: 'Somente geocodificação pendente'
+        type: boolean
+        default: false
+      agency_profiles_only:
+        description: 'Somente perfis comerciais das quatro imobiliárias'
         type: boolean
         default: false
       resume:
@@ -52,6 +57,7 @@ jobs:
       INPUT_LIMIT: ${{ inputs.limit }}
       INPUT_DRY: ${{ inputs.dry_run }}
       INPUT_GEOCODE: ${{ inputs.geocode_only }}
+      INPUT_PROFILES: ${{ inputs.agency_profiles_only }}
       INPUT_RESUME: ${{ inputs.resume }}
     steps:
       - uses: actions/checkout@v4
@@ -71,6 +77,7 @@ jobs:
           if [[ "$INPUT_DRY" == "true" ]]; then args+=(--dry-run); fi
           if [[ "$INPUT_GEOCODE" == "true" ]]; then args+=(--geocode-only); fi
           if [[ "$INPUT_RESUME" == "true" ]]; then args+=(--resume); fi
+          if [[ "$INPUT_PROFILES" == "true" || "${{ github.event.schedule }}" == "30 5 * * 1" ]]; then args+=(--agency-profiles-only); fi
           npm run sync -- "${args[@]}"
       - name: Resumo da execução
         if: always()

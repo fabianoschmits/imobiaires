@@ -46,6 +46,7 @@ export function normalizeListing(raw,source) {
  for(const k of ['halfBathrooms','livingRooms','floor'])if(p.characteristics[k]!=null)p.characteristics[k]=count(String(p.characteristics[k]).match(/\d+/)?.[0]);
  for(const [key,rawKey]of [['condominiumFee','condominiumFee'],['propertyTax','iptu']]){const v=traits.values[key]??raw[rawKey]??p.characteristics[key];if(v!=null){p.characteristics[key]=amount(v);const period=/mensal|mes|mês|\/m[eê]s/i.test(String(v))?'monthly':/anual|ano|\/ano/i.test(String(v))?'annual':null;p.characteristics[key+'Period']=traits.values[key+'Period']||raw[key+'Period']||period||p.characteristics[key+'Period']||null;}}
  p.characteristics.priceOnRequest=Object.values(p.priceOnRequest).some(Boolean);
+ p.sourceReference=raw.sourceReference||Object.entries(raw.sourceFacts||{}).find(([key])=>/^(c[oó]digo|refer[eê]ncia|ref|c[oó]d\.? do im[oó]vel)$/i.test(key.trim()))?.[1]||null;
  p.externalId=String(raw.externalId||new URL(raw.sourceUrl).pathname);const url=new URL(raw.canonicalUrl||raw.sourceUrl);url.hash='';for(const key of [...url.searchParams.keys()])if(/utm_|fbclid|gclid/i.test(key))url.searchParams.delete(key);
  p.canonicalUrl=url.href;p.sourceUrl=raw.sourceUrl;p.currency='BRL';p.status=raw.status||'active';
  p.latitude=raw.latitude==null?null:Number(raw.latitude);p.longitude=raw.longitude==null?null:Number(raw.longitude);

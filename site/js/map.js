@@ -1,6 +1,7 @@
+import { layoutOffers } from './map-layout.mjs';
 import { CENTER, MAP_PROVIDERS } from './config.js';
 import { locationLabel } from './import-facts.mjs';
-import { esc, getShortLabel, hasLocation } from './catalog.js';
+import { esc, getCompactPrice, hasLocation } from './catalog.js';
 
 export function createMapController({ onRender, onSelect, onMapError, onMapClick }) {
   let map = null;
@@ -91,59 +92,36 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     }
   }
 
-  function renderMarkers(properties, activeId) {
+  function renderMarkers(properties, activeId, activeOfferId) {
     if (!map || drawing) return;
     group.clearLayers();
-    const regions=new Map();
-    for(const p of properties){
-      if(p.origin==='imported'&&p.location_precision==='district'&&hasLocation(p)){
-        const key=(p.district||'Localidade')+'|'+p.lat.toFixed(4)+'|'+p.lng.toFixed(4);
-        if(!regions.has(key))regions.set(key,[]);regions.get(key).push(p);
+    const located = properties.filter(hasLocation);
+    const layout = layoutOffers(located, map.getZoom(), p => map.latLngToContainerPoint([p.lat,p.lng]));
+    for (const p of located) {
+      if (p.origin !== 'imported' && p.points?.length >= 3 && map.getZoom() >= 16) {
+        L.polygon(p.points,{color:'#63ebad',fillColor:'#36b98b',fillOpacity:.25,weight:2,dashArray:'5 4',bubblingMouseEvents:false}).addTo(group).on('click',()=>onSelect(p.id,false,p.offers[0]?.id));
       }
     }
-    for(const rows of regions.values()){
-      const p=rows[0],label=(p.district||'Localidade')+' — '+rows.length+' imóveis com localização aproximada';
-      const marker=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'t360-marker',html:'<span class="pin regional">'+esc(p.district||'Região')+' · '+rows.length+'</span>',iconSize:[160,38],iconAnchor:[80,19]}),title:label}).addTo(group);
-      const content=document.createElement('div'),title=document.createElement('strong');title.textContent=label;content.append(title);
-      for(const row of rows){const button=document.createElement('button');button.type='button';button.textContent=row.title;button.style.cssText='display:block;margin-top:6px';button.onclick=()=>onSelect(row.id,false);content.append(button);}
-      marker.bindPopup(content,{maxHeight:260});
-    }
-    properties.forEach((p) => {
-      if (!hasLocation(p)||p.origin==='imported'&&p.location_precision==='district') return;
-      if (p.origin !== 'imported' && p.points.length >= 3 && map.getZoom() >= 16) {
-        L.polygon(p.points, {
-          color: '#63ebad',
-          fillColor: '#36b98b',
-          fillOpacity: 0.25,
-          weight: 2,
-          dashArray: '5 4',
-        })
-          .addTo(group)
-          .on('click', () => onSelect(p.id, false));
+    for (const item of layout) {
+      const position = map.containerPointToLatLng(item.point);
+      if(item.rows) {
+        const first=item.rows[0].property;
+        const label=item.regional ? (first.location_precision==='street' ? first.address || 'Rua aproximada' : first.district || 'Região') : 'Ofertas nesta área';
+        const marker=L.marker(position,{bubblingMouseEvents:false,icon:L.divIcon({className:'t360-marker',html:'<span class="pin regional">'+esc(label)+' · '+item.rows.length+'</span>',iconSize:[180,38],iconAnchor:[90,19]}),title:label}).addTo(group);
+        const content=document.createElement('div'); content.className='regional-popup';
+        const countProperties=new Set(item.rows.map(row=>row.property.id)).size;
+        const title=document.createElement('strong');title.textContent=label+' — '+countProperties+' imóveis · '+item.rows.length+' ofertas';content.append(title);
+        for(const row of item.rows) {const button=document.createElement('button');button.type='button';button.textContent=row.property.title+' · '+row.offer.agency+' · '+getCompactPrice({...row.property,deal:row.offer.deal_type||row.property.deal,offers:[row.offer]});button.style.cssText='display:block;margin-top:8px';button.onclick=e=>{e.stopPropagation();onSelect(row.property.id,false,row.offer.id);};content.append(button);}
+        L.DomEvent.disableClickPropagation(content);
+        marker.bindPopup(content,{maxHeight:260});
+        continue;
       }
-      const icon = L.divIcon({
-        className: 't360-marker',
-        html:
-          '<span class="pin ' +
-          (activeId === p.id ? 'active ' : '') + (['street','district','interpolated'].includes(p.location_precision) ? 'approximate precision-'+p.location_precision : '') +
-          '">' +
-          getPinIcon(p) +
-          '<span class="pin-price">' +
-          esc(getShortLabel(p)) +
-          (p.offers.length > 1 ? ' <small>·' + p.offers.length + '</small>' : '') +
-          '</span></span>',
-        iconSize: [110, 38],
-        iconAnchor: [55, 38],
-      });
-      L.marker([p.lat, p.lng], {
-        icon,
-        title: p.title + ' — '+locationLabel(p),
-        keyboard: true,
-        zIndexOffset: activeId === p.id ? 1000 : 0,
-      })
-        .addTo(group)
-        .on('click', () => onSelect(p.id, false));
-    });
+      const {property:p,offer}=item;
+      if(item.point.x!==item.anchor.x || item.point.y!==item.anchor.y) L.polyline([[p.lat,p.lng],position],{color:'#244D85',weight:1.5,opacity:.7,interactive:false}).addTo(group);
+      const selected=activeId===p.id && (!activeOfferId || activeOfferId===offer.id);
+      const icon=L.divIcon({className:'t360-marker',html:'<span class="pin '+(selected?'active ':'')+(['interpolated'].includes(p.location_precision)?'approximate ':'')+'">'+getPinIcon({...p,deal:offer.deal_type||p.deal})+'<span class="pin-price">'+esc(getCompactPrice({...p,deal:offer.deal_type||p.deal,offers:[offer]}))+'<small class="pin-agency">'+esc(offer.agency.length>18?offer.agency.slice(0,17)+'…':offer.agency)+'</small>'+'</span></span>',iconSize:[110,38],iconAnchor:[55,19]});
+      L.marker(position,{icon,title:p.title+' — '+offer.agency+' — '+locationLabel(p),keyboard:true,bubblingMouseEvents:false,zIndexOffset:selected?1000:0}).addTo(group).on('click',()=>onSelect(p.id,false,offer.id));
+    }
   }
 
   function flyTo(lat, lng, precision) {

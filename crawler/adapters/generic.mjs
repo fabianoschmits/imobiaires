@@ -17,6 +17,7 @@ export function structured($,url){
  bedrooms:entity.numberOfBedrooms,bathrooms:entity.numberOfBathroomsTotal,parkingSpaces:get(/vagas|garagem/i),totalArea:get(/área total/i),builtArea:entity.floorSize?.value, schemaFloorSize:entity.floorSize||null,
  photos:listing?.image||entity.image||[],features:props.filter(x=>x.value===true).map(x=>x.name),originalCreatedAt:listing?.datePosted,deals:[]};
  if(typeof raw.externalId==='object')raw.externalId=raw.externalId.value;
+ if(raw.externalId!=null&&!/^https?:|^[a-f0-9]{8}-[a-f0-9-]{27,}$/i.test(String(raw.externalId)))raw.sourceReference=String(raw.externalId);
  const street=typeof address==='string'?address:address.streetAddress||'';
  Object.assign(raw,propertyAddress(street,address.streetNumber||address.houseNumber));
  raw.fullAddress=raw.street?street:null;

@@ -144,16 +144,8 @@ export async function createAgency(session, { name, owner_name, creci, phone }) 
   );
 }
 
-export async function updateAgency(session, agencyId, { name, owner_name, creci, phone, logo_url }) {
-  const payload = { name, owner_name: owner_name || '', creci: creci || '', phone: phone || '' };
-  if (logo_url !== undefined) payload.logo_url = logo_url;
-  const data = await req(
-    'PATCH',
-    `/rest/v1/agencies?id=eq.${encodeURIComponent(agencyId)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
-    payload,
-    session
-  );
-  return data?.[0] || null;
+export async function updateAgency(session, agencyId, patch) {
+ return businessRpc(session,'update_agency_profile',{p_agency_id:agencyId,p_patch:patch});
 }
 
 export async function updatePassword(session, password) {
@@ -170,7 +162,7 @@ export async function updatePassword(session, password) {
 export async function fetchAgencyBySlug(slug) {
   const data = await req(
     'GET',
-    `/rest/v1/agencies?slug=eq.${encodeURIComponent(slug)}&select=id,name,slug,phone,owner_name,creci,logo_url`,
+    `/rest/v1/agencies?slug=eq.${encodeURIComponent(slug)}&select=id,name,slug,phone,whatsapp,email,creci,logo_url,website_url,description,cover_photo_url,address,latitude,longitude,business_hours,social_links,commercial_metadata,profile_last_synced_at,profile_managed&is_demo=eq.false`,
     null,
     null
   );
@@ -180,39 +172,23 @@ export async function fetchAgencyBySlug(slug) {
 export async function fetchPropertiesByAgency(agencyId) {
   // PostgREST embedded filter: use the resource-embedding filter syntax
   return paginatedProperties(
-    `/rest/v1/properties?status=eq.published&select=id,title,type,deal,district,address,lat,lng,area,front,depth,beds,description,points,photo_url,photos,origin,is_demo,created_by,location_precision,characteristics:metadata->characteristics,offers!inner(id,price,deal_type,status,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc,id.asc`,
+    `/rest/v1/properties?status=eq.published&is_demo=eq.false&select=id,title,type,deal,district,address,lat,lng,area,front,depth,beds,description,points,photo_url,photos,origin,is_demo,created_by,location_precision,characteristics:metadata->characteristics,offers!inner(id,price,deal_type,status,source_url,source_reference,previous_price,last_seen_at,agency_id,agencies(name,phone,whatsapp,email,website_url,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc,id.asc`,
     null
   );
 }
 
-export async function getMyAgency(session) {
-  if (!session) return null;
-  const userId = session.user?.id;
-  // Try with logo_url first (after migration), fall back to without it
-  try {
-    const data = await req(
-      'GET',
-      `/rest/v1/agency_members?user_id=eq.${userId}&select=agency_id,role,agencies(id,name,slug,phone,owner_name,creci,logo_url)`,
-      null,
-      session
-    );
-    return data?.[0]?.agencies || null;
-  } catch {
-    const data = await req(
-      'GET',
-      `/rest/v1/agency_members?user_id=eq.${userId}&select=agency_id,role,agencies(id,name,slug,phone,owner_name,creci)`,
-      null,
-      session
-    );
-    return data?.[0]?.agencies || null;
-  }
+export async function getMyAgencies(session) {
+ if(!session) return [];
+ const rows=await req('GET',`/rest/v1/agency_members?user_id=eq.${session.user.id}&active=eq.true&select=agency_id,role,agencies(*)&order=created_at.asc`,null,session);
+ return rows.filter(r=>r.agencies?.status==='active'&&!r.agencies.is_demo).map(r=>({...r.agencies,member_role:r.role}));
 }
+export async function getMyAgency(session) {return (await getMyAgencies(session))[0]||null;}
 
 /* ─── Properties (public map) ─── */
 export async function fetchProperties() {
   // Fetch published properties with their offers and agency info
   // Using LEFT JOIN (no !inner) so properties without offers still appear
-  return paginatedProperties('/rest/v1/properties?status=eq.published&select=id,title,type,deal,district,address,lat,lng,area,front,depth,beds,description,points,photo_url,photos,origin,is_demo,created_by,location_precision,characteristics:metadata->characteristics,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc,id.asc');
+  return paginatedProperties('/rest/v1/properties?status=eq.published&is_demo=eq.false&select=id,title,type,deal,district,address,lat,lng,area,front,depth,beds,description,points,photo_url,photos,origin,is_demo,created_by,location_precision,characteristics:metadata->characteristics,offers(id,price,deal_type,status,origin,source_url,source_reference,previous_price,last_seen_at,agency_id,agencies(name,phone,whatsapp,email,website_url,creci,slug,logo_url))&order=created_at.desc,id.asc');
 }
 
 /* ─── Properties (painel) ─── */
@@ -226,15 +202,16 @@ export async function fetchMyProperties(session, agencyId, adminMode = false) {
   if (adminMode) {
     // Admin: return all properties
     return paginatedProperties(
-      '/rest/v1/properties?select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc,id.asc',
+      '/rest/v1/properties?select=*,offers(id,price,deal_type,status,origin,source_url,source_reference,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc,id.asc',
       session
     );
   }
-  // Regular agency: only properties created by this user
-  return paginatedProperties(
-    `/rest/v1/properties?created_by=eq.${session.user.id}&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc,id.asc`,
-    session
-  );
+  if(!agencyId) return [];
+  const all=[];
+  for(let offset=0;;offset+=100){
+   const result=await businessRpc(session,'get_agency_workspace',{p_agency_id:agencyId,p_offset:offset,p_limit:100});
+   const page=result?.properties||[];all.push(...page);if(page.length<100)return all;
+  }
 }
 
 export async function upsertProperty(session, prop) {
@@ -254,37 +231,9 @@ export async function upsertProperty(session, prop) {
   return prop;
 }
 
-export async function deleteProperty(session, id) {
-  // Fetch property photos before deleting so we can remove from storage
-  let photoPaths = [];
-  try {
-    const propData = await req('GET', `/rest/v1/properties?id=eq.${id}&select=photos,photo_url`, null, session);
-    const p = propData?.[0];
-    const urls = [...(Array.isArray(p?.photos) ? p.photos : []), ...(p?.photo_url ? [p.photo_url] : [])];
-    photoPaths = [...new Set(urls)].map((url) => {
-      const match = url.match(/property-photos\/(.+)$/);
-      return match ? match[1] : null;
-    }).filter(Boolean);
-  } catch { /* ignore */ }
-
-  await req('DELETE', `/rest/v1/offers?property_id=eq.${id}`, null, session);
-  await req('DELETE', `/rest/v1/properties?id=eq.${id}`, null, session);
-
-  // Delete photos from storage using authFetch (respects RLS + auto-refresh)
-  if (photoPaths.length) {
-    try {
-      const res = await authFetch(
-        `${SUPABASE_URL}/storage/v1/object/property-photos`,
-        {
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prefixes: photoPaths }),
-        },
-        session
-      );
-      if (!res.ok) console.warn('Storage delete partial:', await res.text());
-    } catch (e) { console.warn('Storage delete error:', e.message); }
-  }
+export async function deleteProperty(session,id,agencyId) {
+ if(!agencyId) throw Error('Selecione a imobiliária responsável.');
+ return businessRpc(session,'delete_agency_listing',{p_agency_id:agencyId,p_property_id:id});
 }
 
 /* ─── Offers ─── */
@@ -335,11 +284,12 @@ export async function createPropertyWithOffer(session, {
 
 /* ─── Storage ─── */
 export async function uploadPhoto(session, file, propertyId) {
-  const uid = crypto.randomUUID().slice(0, 8);
-  const path = `${session.user.id}/${propertyId || 'tmp'}-${Date.now()}-${uid}.jpg`;
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>5*1024*1024)throw Error('Imagem inválida ou maior que 5 MB.');
+  const uid = crypto.randomUUID().slice(0, 8),ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'}[file.type];
+  const path = `${session.user.id}/${propertyId || 'tmp'}-${Date.now()}-${uid}.${ext}`;
   const res = await authFetch(
     `${SUPABASE_URL}/storage/v1/object/property-photos/${path}`,
-    { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: file },
+    { method: 'POST', headers: { 'Content-Type': file.type }, body: file },
     session
   );
   if (!res.ok) throw new Error('Upload falhou: ' + (await res.text()));
@@ -351,3 +301,15 @@ export const syncAdminRequest = (session,method,path,body) => req(method,'/rest/
 
 /** Public, reduced price history for a published property; internal provenance remains private. */
 export async function fetchPublicPriceHistory(propertyId){return req('POST','/rest/v1/rpc/get_public_price_history',{p_property_id:propertyId},null);}
+
+export const businessRpc=(session,name,args={})=>req('POST','/rest/v1/rpc/'+name,args,session);
+export async function fetchPublicAgencies(){return req('GET','/rest/v1/agencies?select=id,name,slug,phone,whatsapp,email,creci,logo_url,website_url,description,cover_photo_url,address,latitude,longitude,business_hours,social_links,commercial_metadata,profile_last_synced_at,profile_managed&is_demo=eq.false&status=eq.active&slug=in.(imobiliaria-venancio,urbaniza,hs,weber)&order=name.asc',null,null);}
+const eventTimes=new Map();
+export async function recordBusinessEvent(metric,agencyId=null,offerId=null,propertyId=null){
+ const key=[metric,agencyId,offerId,propertyId].join('|'),now=Date.now();
+ if(now-(eventTimes.get(key)||0)<60000)return;
+ eventTimes.set(key,now);
+ try{return await businessRpc(null,'record_business_event',{p_metric:metric,p_agency_id:agencyId,p_offer_id:offerId,p_property_id:propertyId});}catch{return null;}
+}
+
+export const fetchPublicAgencyCounts=()=>businessRpc(null,'public_agency_counts');

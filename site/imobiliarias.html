@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#244D85">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Imobiliárias em Venâncio Aires — ImobiAires</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/painel.css">
+  <style>
+    .ag-hero{background:var(--surface);border-bottom:1px solid var(--line);padding:24px}
+    .ag-hero-inner{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+    .ag-logo{width:64px;height:64px;border-radius:var(--r-card);object-fit:cover;border:1px solid var(--line);background:var(--light);display:grid;place-items:center;font-size:24px;font-weight:700;color:var(--blue);flex-shrink:0}
+    .ag-info h1{margin:0 0 4px;font-size:22px}
+    .ag-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);font-weight:500}
+    .ag-meta span{display:inline-flex;align-items:center;gap:5px}
+    .ag-card{cursor:pointer;text-decoration:none;color:inherit}
+  </style>
+</head>
+<body class="painel-body">
+  <header class="painel-header">
+    <a href="/" class="brand" aria-label="Voltar ao mapa">
+      <span class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 29S5 19 5 12a11 11 0 0 1 22 0c0 7-11 17-11 17Z"/><path d="m10 13 6-5 6 5M12 12v8h8v-8M15 20v-5h2v5"/></svg>
+      </span>
+      <span class="brand-copy">
+        <span class="brand-main"><span class="brand-word brand-word-1">Imobi</span><span class="brand-word brand-word-2">Aires</span></span>
+        <small>VENÂNCIO AIRES · RS</small>
+      </span>
+    </a>
+    <a href="/" class="secondary">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m0 0l6-6m-6 6l6 6"/></svg>
+      Ver mapa completo
+    </a>
+  </header>
+
+<main class="painel-main"><h1>Imobiliárias em Venâncio Aires</h1><p class="muted">Conheça os contatos comerciais e os imóveis de cada imobiliária.</p><label>Buscar imobiliária <input id="agencySearch" type="search" placeholder="Nome da imobiliária"></label><p id="agencyCount" class="muted" role="status"></p><div id="agencyDirectory" class="prop-grid" role="status">Carregando imobiliárias…</div></main>
+  <script type="module" src="/js/agency-directory.js"></script>
+</body>
+</html>

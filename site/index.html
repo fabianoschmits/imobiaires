@@ -42,6 +42,7 @@
       <span>Comparar</span>
       <span id="compareCount"></span>
     </button>
+  <a class="nav" href="/imobiliarias">Imobiliárias</a>
   </nav>
 
   <button class="primary" id="agency" type="button" aria-label="Área da imobiliária">
@@ -199,7 +200,7 @@
       <label>Preço máximo (R$)<input type="text" inputmode="numeric" id="maxPrice" placeholder="Sem limite"></label>
       <label>Área mínima (m²)<input type="number" min="0" id="minArea" placeholder="0"></label>
       <label>Área máxima (m²)<input type="number" min="0" id="maxArea" placeholder="Sem limite"></label>
-      <label>Bairro<select id="bairro"><option value="">Todos</option></select></label>
+      <label>Imobiliária<select id="filterAgency"><option value="">Todas</option></select></label><label>Bairro<select id="bairro"><option value="">Todos</option></select></label>
       <label>Negociação<select id="negocio"><option value="">Todas</option><option>Venda</option><option>Aluguel</option></select></label>
     </div>
     <div class="formgrid"><label>Dormitórios (mín.)<input id="minBeds" type="number" min="0" step="1"></label><label>Banheiros (mín.)<input id="minBathrooms" type="number" min="0" step="1"></label><label>Vagas (mín.)<input id="minParking" type="number" min="0" step="1"></label><label>Diferencial confirmado<select id="feature"><option value="">Qualquer</option><option value="pool">Piscina</option><option value="barbecue">Churrasqueira</option><option value="furnished">Mobiliado</option><option value="elevator">Elevador</option><option value="solarEnergy">Energia solar</option></select></label></div>
@@ -236,7 +237,9 @@
   </div>
   <p id="contactText"></p>
   <p id="contactNote" class="muted"></p>
+  <div id="contactFallback" class="detailactions"></div>
   <div class="modalfoot">
+    <button type="button" class="secondary" id="copyContact">Copiar mensagem</button>
     <a id="sendWhatsApp" class="primary" target="_blank" rel="noopener noreferrer" hidden>
       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8.5 8.5 0 0 1-12.5 7.5L3 20l1.1-4.3A8.5 8.5 0 1 1 20 11.5z"/></svg>
       Enviar mensagem no WhatsApp

@@ -1,3 +1,4 @@
+import { buildContactMessage, whatsappUrl } from './contact-message.mjs';
 import { locationLabel, missingInformation, factsSections } from './import-facts.mjs';
 import { readStorage, writeStorage, readFavorites, writeFavorites } from './storage.js';
 import {
@@ -14,7 +15,7 @@ import {
   publicUrl,
 } from './catalog.js';
 import { createMapController } from './map.js';
-import { fetchProperties, fetchPublicPriceHistory } from './supabase.js';
+import { fetchProperties, fetchPublicPriceHistory, recordBusinessEvent } from './supabase.js';
 import { icon } from './icons.js';
 
 const $ = (s) => document.getElementById(s);
@@ -24,12 +25,14 @@ const qa = (s, p = document) => [...p.querySelectorAll(s)];
 let fav = new Set(readFavorites()); // persisted in localStorage with no expiry
 const comp = new Set();
 
-/** Properties loaded from Supabase (replaces BASE_PROPERTIES when available) */
+/** Properties loaded from Supabase (public catalog) */
 let supabaseProps = null;
 
 let type = 'Todos';
 let mode = 'all';
 let active = null;
+let activeOfferId = null;
+let contactOffer = null;
 let filters = {};
 let draftLocation = null;
 let photoData = '';
@@ -93,6 +96,7 @@ function showDetailPanel() {
 
 function hideDetail() {
   active = null;
+  activeOfferId = null;
   $('detail').hidden = true;
   $('cards').hidden = false;
   q('.panelhead').hidden = false;
@@ -119,7 +123,7 @@ const NEARBY_RADIUS_M = 700;
 
 const mapCtrl = createMapController({
   onRender: () => render(),
-  onSelect: (id, fly) => select(id, fly),
+  onSelect: (id, fly, offerId) => select(id, fly, offerId),
   onMapError: (show) => {
     $('mapError').hidden = !show;
   },
@@ -200,7 +204,7 @@ function render() {
             p.offers.length +
             ' ' +
             (p.offers.length === 1 ? 'oferta' : 'ofertas') +
-            (p.is_demo ? ' · Demo' : '') +
+
             '</span><button type="button" class="comparebtn ' +
             (comp.has(p.id) ? 'on' : '') +
             '" data-comp="' +
@@ -212,22 +216,25 @@ function render() {
         .join('')
     : '<div class="empty"><strong>Nenhum imóvel encontrado</strong><p>Experimente limpar os filtros ou ampliar a área do mapa.</p><button type="button" class="secondary" id="emptyReset">Limpar busca</button></div>';
 
-  mapCtrl.renderMarkers(filtered, active);
+  mapCtrl.renderMarkers(filtered, active, activeOfferId);
 }
 
-function select(id, fly = true) {
-  const p = getFiltered().find((x) => x.id === id) || all().find((x) => x.id === id);
-  if (!p) return;
+function select(id, fly = true, offerId = activeOfferId) {
+  const base = getFiltered().find((x) => x.id === id) || all().find((x) => x.id === id);
+  if (!base) return;
+  const explicitOffer=(base.allOffers||base.offers).find(o=>String(o.id)===String(offerId));
+  const selectedDeal=explicitOffer?.deal_type || filters.negocio || base.deal;
+  const p={...base,deal:selectedDeal,offers:(base.allOffers||base.offers).filter(o=>!o.deal_type||o.deal_type===selectedDeal)};
   active = id;
-  const session = readStorage('session', null);
+  activeOfferId = p.offers.some(o=>o.id===offerId) ? offerId : p.offers[0]?.id;
+  const selectedOffer=p.offers.find(o=>o.id===activeOfferId);
+  if(selectedOffer) recordBusinessEvent('offer_view', selectedOffer.agency_id, selectedOffer.id, p.id);
   if (fly) mapCtrl.flyTo(p.lat, p.lng, p.location_precision);
   q('.panelhead').hidden = true;
   $('cards').hidden = true;
   $('detail').hidden = false;
 
-  const myOfferIdx = session
-    ? p.offers.findIndex((o) => o.agency.toLowerCase() === session.name.toLowerCase())
-    : -1;
+  const myOfferIdx = -1;
 
   const offersHtml = p.offers
     .map((o, i) => {
@@ -240,7 +247,7 @@ function select(id, fly = true) {
         : esc(o.agency);
       const creciTag = o.creci ? '<small style="margin-left:6px">(' + esc(o.creci) + ')</small>' : '';
       return (
-        '<div class="offerrow">' +
+        '<div class="offerrow '+(o.id===activeOfferId?'selected-offer':'')+'" data-offer-id="'+esc(o.id)+'">' +
         '<div>' +
         (i === 0 ? '<span class="offer-badge">Menor oferta</span>' : '<small>Oferta ' + (i + 1) + '</small>') +
         '<strong>' + logoImg + agencyTitle + creciTag + (isMine ? ' · <em style="color:var(--blue);font-style:normal">sua oferta</em>' : '') + '</strong>' +
@@ -249,11 +256,11 @@ function select(id, fly = true) {
           : '<span class="offer-price">' + money(o.price) + ' · ' + esc(o.deal_type||p.deal) + '</span>') +
         (o.previous_price>o.price && o.price>0 ? '<small class="price-reduction">Antes '+money(o.previous_price)+' · redução de '+Math.round((1-o.price/o.previous_price)*100)+'%</small>' : '') +
         (o.last_seen_at ? '<small>Atualizado em '+esc(new Date(o.last_seen_at).toLocaleDateString('pt-BR'))+'</small>' : '') +
-        (publicUrl(o.source_url) ? '<a class="secondary" target="_blank" rel="noopener noreferrer" href="'+esc(publicUrl(o.source_url))+'">Ver anúncio na imobiliária</a>' : '') +
+        (publicUrl(o.source_url) ? '<a class="secondary" target="_blank" rel="noopener noreferrer" data-source-offer="'+esc(o.id)+'" href="'+esc(publicUrl(o.source_url))+'">Ver anúncio na imobiliária</a>' : '') +
         '</div>' +
         (isMine
           ? '<span class="muted">Clique no valor para editar</span>'
-          : '<button type="button" class="primary" data-contact="' + i + '">Contato ' + icon('arrowUpRight') + '</button>') +
+          : '<button type="button" class="primary" data-contact="' + esc(o.id) + '">Contato ' + icon('arrowUpRight') + '</button>') +
         '</div>'
       );
     })
@@ -282,12 +289,12 @@ function select(id, fly = true) {
     carouselControls +
     '<span class="tag">' + esc(p.type) + ' · ' + esc(p.deal) + '</span>' +
     '</div><div class="eyebrow" style="margin-top:14px">Ref. ' +
-    esc(formatRefCode(p)) + (p.is_demo ? ' · Demonstrativo' : '') + '</div><h2 class="detailtitle">' + esc(p.title) + '</h2><div class="loc">' + icon('pin') + '<span>' +
+    esc(selectedOffer?.source_reference || 'Referência não divulgada') + '</div><h2 class="detailtitle">' + esc(p.title) + '</h2><div class="loc">' + icon('pin') + '<span>' +
     esc(p.district) + ' · Venâncio Aires, RS</span></div><div style="margin-top:12px" class="muted">' +
-    (p.offers.length > 1 ? 'A partir de' : 'Preço anunciado') +
-    '</div><div class="price detailprice">' + money(getMinPrice(p)) + (p.deal === 'Aluguel' ? '<small>/mês</small>' : '') +
+    ('Oferta de '+esc(selectedOffer?.agency||'imobiliária')) +
+    '</div><div class="price detailprice">' + money(selectedOffer?.price) + (p.deal === 'Aluguel' ? '<small>/mês</small>' : '') +
     '</div><div class="statstrip"><div><small>Área</small><strong>' + (p.area==null?'Não informado':fmt(p.area)+' m²') + '</strong></div><div><small>Valor por m²</small><strong>' +
-    money(getMinPrice(p) / p.area) + '</strong></div><div><small>' +
+    (selectedOffer?.price>0&&p.area>0?money(selectedOffer.price / p.area):'Não informado') + '</strong></div><div><small>' +
     (p.front ? 'Dimensões' : 'Ofertas') + '</small><strong>' +
     (p.front ? fmt(p.front) + ' × ' + fmt(p.depth) + ' m' : p.offers.length) +
     '</strong></div></div><div class="detailactions"><button type="button" class="secondary" data-fav="' + p.id + '">' +
@@ -304,7 +311,6 @@ function select(id, fly = true) {
     (p.offers.length > 1 && p.offers.every(o=>o.price>0)
       ? '<p class="muted">Diferença entre ofertas: <strong>' + money(p.offers.at(-1).price - getMinPrice(p)) + '</strong></p>'
       : '') +
-    (p.is_demo ? '<p class="muted" style="margin-top:14px">Anúncio demonstrativo para visualização da plataforma.</p>' : '') +
     '</div>';
 
   if(p.origin==='imported')fetchPublicPriceHistory(p.id).then(history=>{
@@ -442,33 +448,9 @@ function openAgency() {
   window.location.href = '/painel.html';
 }
 
-function openOffer(id) {
-  const session = readStorage('session', null);
-  $('offerProperty').innerHTML = all()
-    .map((p) => '<option value="' + p.id + '">' + esc(p.id + ' — ' + p.title) + '</option>')
-    .join('');
-  $('offerForm').reset();
-  if (session?.name) $('offerForm').elements.agency.value = session.name;
-  if (id) {
-    $('offerProperty').value = id;
-    // pre-fill price if agency already has an offer
-    const existing = all()
-      .find((p) => p.id === id)
-      ?.offers.find((o) => session && o.agency.toLowerCase() === session.name.toLowerCase());
-    if (existing) $('offerForm').elements.price.value = existing.price;
-  }
-  openDialog('offerDialog');
-}
+function openOffer() { window.location.href='/painel.html'; }
 
-function newProp() {
-  const session = readStorage('session', null);
-  $('propertyForm').reset();
-  if (session?.name) $('propertyForm').elements.agency.value = session.name;
-  photoData = '';
-  draftLocation = null;
-  $('locationStatus').textContent = 'Localização pendente';
-  openDialog('propertyDialog');
-}
+function newProp() { window.location.href='/painel.html'; }
 
 async function copyText(t) {
   try {
@@ -515,44 +497,34 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (b.dataset.contact !== undefined && active) {
-    const p = all().find((x) => x.id === active);
-    const o = p.offers[Number(b.dataset.contact)];
-    contactMessage =
-      'Olá! Tenho interesse no imóvel ' +
-      p.id +
-      ' — ' +
-      p.title +
-      ' (' +
-      p.district +
-      ', ' +
-      fmt(p.area) +
-      ' m²), anunciado por ' +
-      money(o.price) +
-      (p.deal === 'Aluguel' ? '/mês' : '') +
-      '. Poderia me enviar mais informações?';
-    $('contactText').textContent = contactMessage;
-    const waMessage = contactMessage + '\n\n— Enviado via ImobiAires: https://imobiaires.vercel.app';
-    const accounts = readStorage('accounts', []);
-    const matchedAcc = accounts.find(
-      (a) => a.name.toLowerCase() === String(o.agency || '').toLowerCase()
-    );
-    const rawPhone = o.phone || matchedAcc?.phone || '';
-    const digits = rawPhone.replace(/\D/g, '');
-    const waBtn = $('sendWhatsApp');
-    if (digits.length >= 10) {
-      const fullPhone = digits.length <= 11 ? '55' + digits : digits;
-      waBtn.href = 'https://wa.me/' + fullPhone + '?text=' + encodeURIComponent(waMessage);
-      waBtn.hidden = false;
-      $('contactNote').textContent = 'WhatsApp cadastrado: ' + rawPhone;
-    } else {
-      waBtn.hidden = true;
-      waBtn.removeAttribute('href');
-      $('contactNote').textContent =
-        'Imobiliária demonstrativa sem WhatsApp cadastrado. Use "Copiar mensagem" para testar.';
+    const p = all().find(x=>x.id===active);
+    const o = (p?.allOffers||p?.offers||[]).find(o=>String(o.id)===b.dataset.contact);
+    if(!o) return;
+    activeOfferId=o.id;
+    contactOffer={property:p,offer:o};
+    contactMessage=buildContactMessage(p,o);
+    $('contactText').textContent=contactMessage;
+    const url=whatsappUrl(o.whatsapp,contactMessage);
+    const waBtn=$('sendWhatsApp');
+    waBtn.hidden=!url;
+    if(url) waBtn.href=url; else waBtn.removeAttribute('href');
+    $('contactNote').textContent=url?'WhatsApp informado pela imobiliária.':'WhatsApp não cadastrado. Copie a mensagem ou use os contatos oficiais abaixo.';
+    const fallback=$('contactFallback');
+    fallback.replaceChildren();
+    if(!url) {
+      const links=[];
+      const digits=String(o.phone||'').replace(/\D/g,'');
+      if(digits.length>=8) links.push(['Telefone: '+o.phone,'tel:+'+digits]);
+      if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(o.email||'')) links.push([o.email,'mailto:'+o.email]);
+      if(publicUrl(o.website_url)) links.push(['Site oficial',publicUrl(o.website_url)]);
+      if(publicUrl(o.source_url)) links.push(['Anúncio original',publicUrl(o.source_url)]);
+      for(const [label,href] of links) {const a=document.createElement('a');a.textContent=label;a.href=href;a.className='secondary';if(href.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer';}fallback.append(a);}
     }
+    recordBusinessEvent('contact_open',o.agency_id,o.id,p.id);
     openDialog('contactDialog');
     return;
   }
+  if (b.id === 'copyContact') { copyText(contactMessage); if(contactOffer) recordBusinessEvent('message_copy',contactOffer.offer.agency_id,contactOffer.offer.id,contactOffer.property.id); return; }
   if (b.dataset.delete) {
     // Legacy demo-property delete — no-op since all data lives in Supabase now
     return;
@@ -571,6 +543,7 @@ document.addEventListener('click', (e) => {
   if (b.id === 'shareProp') {
     const url = new URL(location.href);
     url.searchParams.set('imovel', active);
+    if(activeOfferId) url.searchParams.set('oferta',activeOfferId);
     copyText(url.href);
   }
 });
@@ -666,6 +639,7 @@ $('filterForm').onsubmit = (e) => {
     (k) => (f[k] = Number(String($(k).value || '').replace(/\D/g, '')) || 0)
   );
   f.bairro = $('bairro').value;
+  f.agencyId=$('filterAgency').value;
   f.negocio = $('negocio').value;
   f.multiOffer = $('multiOffer').checked;
   f.feature = $('feature').value;
@@ -697,10 +671,12 @@ $('cancelDraw').onclick = () => {
   render();
 };
 
+$('sendWhatsApp').addEventListener('click',()=>{if(contactOffer) recordBusinessEvent('whatsapp_click',contactOffer.offer.agency_id,contactOffer.offer.id,contactOffer.property.id);});
 mapCtrl.init();
 render();
-const initialId = new URLSearchParams(location.search).get('imovel');
-if (initialId && all().some((p) => p.id === initialId)) select(initialId);
+const initialId = (new URLSearchParams(location.search).get('imovel') || new URLSearchParams(location.search).get('property'));
+const initialOfferId = (new URLSearchParams(location.search).get('oferta') || new URLSearchParams(location.search).get('offer'));
+if (initialId && all().some((p) => p.id === initialId)) select(initialId,true,initialOfferId);
 if (!initialId && isMobile()) setPanel(false);
 window.addEventListener('resize', () => mapCtrl.invalidateSize());
 
@@ -710,8 +686,9 @@ window.addEventListener('resize', () => mapCtrl.invalidateSize());
     const rows = await fetchProperties();
     if (rows && rows.length > 0) {
       supabaseProps = rows.map(fromSupabaseRow);
+      const agencies=new Map(supabaseProps.flatMap(p=>p.allOffers).map(o=>[o.agency_id,o.agency]));$('filterAgency').innerHTML='<option value="">Todas</option>'+[...agencies].sort((a,b)=>a[1].localeCompare(b[1])).map(([id,name])=>'<option value="'+esc(id)+'">'+esc(name)+'</option>').join('');
       render(); // re-renders list + map markers with real data
-      if (initialId && all().some((p) => p.id === initialId)) select(initialId);
+      if (initialId && all().some((p) => p.id === initialId)) select(initialId,true,initialOfferId);
     }
   } catch (err) {
     console.error('ImobiAires: falha ao carregar imóveis do Supabase:', err.message);
@@ -913,7 +890,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.search')) $('searchSuggest').hidden = true;
   if (
     active &&
-    !e.target.closest('#panel, [data-open], .t360-marker, .leaflet-marker-icon, dialog')
+    !e.target.closest('#panel, [data-open], .t360-marker, .leaflet-marker-icon, .leaflet-popup, dialog')
   ) {
     hideDetail();
     if (isMobile()) setPanel(false);
@@ -973,3 +950,5 @@ document.addEventListener('keydown', (e) => {
   handle.addEventListener('pointercancel', endDrag);
 })();
 
+
+document.addEventListener('click',e=>{const a=e.target.closest('[data-source-offer]');if(a){const p=all().find(p=>(p.allOffers||p.offers).some(o=>o.id===a.dataset.sourceOffer)),o=(p?.allOffers||p?.offers||[]).find(o=>o.id===a.dataset.sourceOffer);if(o)recordBusinessEvent('source_click',o.agency_id,o.id,p.id);}});
