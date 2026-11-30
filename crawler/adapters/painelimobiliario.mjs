@@ -14,7 +14,7 @@ export function extract($,url){
  const city=locationText.match(/,\s*(.+?)\s*-\s*[A-Z]{2}\b/)?.[1]?.trim() || meta.match(/\bem\s+([^|,]+)\s*\|/i)?.[1]?.trim();
  const property=$('#FavoritarAnchor');const scope=property.length?property:$('main');
  const field=label=>plain(scope.find('p').filter((i,e)=>$(e).find('b').first().text().trim()===label).first().text()).replace(new RegExp('^'+label+'\\s*›?\\s*'),'');
- const priceText=meta.match(/R\$\s*[\d.,]+/)?.[0];const deal=field('Finalidade');
+ const priceText=meta.match(/R\$\s*[\d.,]+/)?.[0]||(/a consultar|sob consulta/i.test(meta)?'Sob consulta':null);const deal=field('Finalidade');
  const cover=$('meta[property="og:image"]').attr('content');
  const raw={sourceUrl:url,canonicalUrl:$('meta[property="og:url"]').attr('content')||url,title,externalId:field('Cód. do Imóvel')||url.split('/').pop(),description:field('Descrição'),propertyType:field('Tipo'),city,state:headerText.match(/\s-\s([A-Z]{2})\b/)?.[1]||null,
  district:plain(head.find('p.mt0').text()).split(',')[0]||null,deals:/venda/i.test(deal)?['Venda']:/alug|loca/i.test(deal)?['Aluguel']:[],salePrice:/venda/i.test(deal)?priceText:null,rentPrice:/alug|loca/i.test(deal)?priceText:null,

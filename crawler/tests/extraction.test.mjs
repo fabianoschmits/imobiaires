@@ -62,7 +62,7 @@ test('geocodificação por endereço exige número correspondente, rejeita centr
  const result={street:'Rua Osvaldo Aranha',housenumber:'1209',city:'Venâncio Aires',state_code:'RS',result_type:'building',rank:{confidence:1,confidence_building_level:1}};
  assert.equal(classifyGeoResult(q,result),'exact');
  assert.equal(classifyGeoResult(q,{...result,housenumber:'1210'}),null);
- assert.equal(classifyGeoResult(q,{...result,result_type:'street'}),null);
+ assert.equal(classifyGeoResult(q,{...result,result_type:'street'}),'street');
  assert.equal(classifyGeoResult({...q,streetNumber:null},result),null);
  assert.equal(classifyGeoResult({...q,streetNumber:'01209'},result),'exact');
  assert.equal(classifyGeoResult(q,{...result,rank:{confidence:0.4},datasource:{raw:{'addr:interpolation':'all'}}}),null);
@@ -74,12 +74,14 @@ test('geocodificação descarta cache inválido e prefere número exato ao centr
  const exact={city:'Venâncio Aires',state_code:'RS',street:query.street,housenumber:'1209',result_type:'building',rank:{confidence:1,confidence_building_level:1},lat:-29.606,lon:-52.192};let calls=0;
  globalThis.fetch=async url=>{calls++;const u=new URL(url);assert.equal(u.searchParams.get('housenumber'),'1209');assert.equal(u.searchParams.has('text'),false);return {ok:true,json:async()=>({results:[{...exact,result_type:'street',housenumber:null},exact]})};};
  try{
-  for(const cached of [{precision:'street',latitude:-29.606,longitude:-52.192,status:'found'},{precision:'exact',latitude:0,longitude:0,status:'found'}]){
+  for(const cached of [{precision:'unknown',latitude:-29.606,longitude:-52.192,status:'found'},{precision:'exact',latitude:0,longitude:0,status:'found'}]){
    const builder={select(){return this;},eq(){return this;},gt(){return this;},maybeSingle:async()=>({data:cached})};
    const p=await geocode(query,{from:()=>builder},{remaining:1},{dryRun:true});assert.equal(p.latitude,exact.lat);assert.equal(p.locationPrecision,'exact');
   }
   assert.equal(calls,2);
-  await geocode({...query,streetNumber:null},null,{remaining:1},{dryRun:true});assert.equal(calls,2);
+  globalThis.fetch=async()=>{calls++;return {ok:true,json:async()=>({results:[{...exact,result_type:'street',housenumber:null}]})};};
+  const regionalBudget={remaining:1};const street=await geocode({...query,streetNumber:null},null,regionalBudget,{dryRun:true});assert.equal(street.locationPrecision,'street');
+  await geocode({...query,streetNumber:null,district:'Outro bairro'},null,regionalBudget,{dryRun:true});assert.equal(calls,3);
  }finally{globalThis.fetch=previousFetch;if(previousKey===undefined)delete process.env.GEOCODING_API_KEY;else process.env.GEOCODING_API_KEY=previousKey;if(previousProvider===undefined)delete process.env.GEOCODING_PROVIDER;else process.env.GEOCODING_PROVIDER=previousProvider;}
 });
 test('endereço separa número de rua numerada e bairro sem copiar endereço da agência',()=>{
@@ -90,6 +92,8 @@ test('endereço separa número de rua numerada e bairro sem copiar endereço da 
  assert.deepEqual(propertyAddress('Rodovia RSC 453, 2500'),{street:'Rodovia RSC 453',streetNumber:'2500'});
  assert.deepEqual(propertyAddress('Rodovia RSC 453'),{street:'Rodovia RSC 453',streetNumber:null});
  assert.deepEqual(propertyAddress('Rua Central, 154, apartamento 201'),{street:'Rua Central',streetNumber:'154'});
+ assert.deepEqual(propertyAddress('R Central Nº 00154, apartamento 201'),{street:'Rua Central',streetNumber:'00154'});
+ assert.deepEqual(propertyAddress('Rua Central S/N'),{street:'Rua Central',streetNumber:null});
  assert.deepEqual(propertyAddress('Centro'),{street:null,streetNumber:null});
  const $=load(`<script type="application/ld+json">{"@type":"RealEstateAgent","address":{"streetAddress":"Rua da Agência, 921","addressLocality":"Venâncio Aires","addressRegion":"RS"}}</script>`+schema('Casa',{address:{streetAddress:'Centro',addressLocality:'Venâncio Aires',addressRegion:'RS'}}));
  const p=normalizeListing(generic($,'https://example.com/imovel/1'),source);assert.equal(p.street,null);assert.equal(p.streetNumber,null);assert.equal(p.district,'Centro');
@@ -103,3 +107,8 @@ test('ponto padrão repetido e rejeitado pela fonte não vira coordenada exata',
  assert.equal(p.latitude,null);assert.equal(p.longitude,null);assert.equal(p.locationPrecision,'unknown');assert.equal(p.rejectedLocation.reason,'source-default-point');
 });
 
+test('características usam ficha e lista confirmada, preservando zero e contexto de valores',()=>{
+ const p=normalizeListing({sourceUrl:'https://example.com/imovel/extras',title:'Casa',city:'Venâncio Aires',state:'RS',deals:['Venda'],salePrice:'Sob consulta',sourceFacts:{'Área útil':'91 m²','IPTU':'R$ 500 anual','Condomínio':'R$ 0 mensal','Lavabos':'1','Financiamento':'Não','Piscina':'Sim'},features:['Possibilidade de churrasqueira','Jardim','Escritura'],description:'Consulte as condições.'},source);
+ assert.equal(p.characteristics.usefulArea,91);assert.equal(p.characteristics.propertyTax,500);assert.equal(p.characteristics.propertyTaxPeriod,'annual');assert.equal(p.characteristics.condominiumFee,0);assert.equal(p.characteristics.acceptsFinancing,false);assert.equal(p.characteristics.pool,true);assert.equal(p.characteristics.garden,true);assert.equal(p.characteristics.barbecue,undefined);assert.equal(p.priceOnRequest.Venda,true);
+ const other=normalizeListing({sourceUrl:'https://example.com/imovel/foreign',title:'Sítio de 72 hectares em Rio Pardo',city:'Venâncio Aires',state:'RS',deals:['Venda'],description:'Consulte as condições de financiamento.'},source);assert.equal(other.cityConfirmed,false);assert.equal(other.municipalityConflict,true);assert.equal(other.priceOnRequest.Venda,false);
+});

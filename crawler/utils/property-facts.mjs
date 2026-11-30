@@ -74,3 +74,26 @@ export function inferAreas(title,description,type){
  }
  return {values:result,evidence};
 }
+
+// Only labeled property facts and explicitly enumerated amenities establish traits.
+export function propertyCharacteristics(raw){
+ const values={},evidence={};
+ const set=(key,value,label)=>{if(value==null||value==='')return;values[key]=value;evidence[key]={source:'property-ficha',label};};
+ const labels={bedrooms:/^(dormitorios|quartos)$/,bathrooms:/^banheiros?$/,suites:/^suites?$/,parkingSpaces:/^(garagens?|vagas(?: de garagem)?)$/,halfBathrooms:/^lavabos?$/,livingRooms:/^(salas|salas de estar)$/,front:/^(?:terreno )?frente$/,back:/^(fundos|largura dos fundos|terreno fundo|area fundos)$/,depth:/^(?:terreno )?profundidade$/,leftDepth:/^(lateral esquerda|terreno esquerda)$/,rightDepth:/^(lateral direita|terreno direita)$/,topography:/^topografia$/,condominiumFee:/^(valor do )?condominio$/,propertyTax:/^(valor do )?iptu(?: anual| mensal)?$/,floor:/^(andar|pavimento)$/,sunOrientation:/^(orientacao|posicao) solar$/,paymentTerms:/^condicoes de pagamento$/};
+ const bools={kitchen:'cozinha',laundry:'area de servico|lavanderia',balcony:'sacada|varanda',barbecue:'churrasqueira',office:'escritorio',storage:'deposito',furnished:'mobiliado|mobiliada|mobilia|possui mobilia',pool:'piscina',garden:'jardim',yard:'patio',gazebo:'quiosque',solarEnergy:'energia solar|painel solar|paineis solares',electronicGate:'portao eletronico',fenced:'cercado|cercamento',elevator:'elevador',concierge:'portaria',partyRoom:'salao de festas',gym:'academia',playground:'playground',acceptsFinancing:'aceita financiamento|financiamento',acceptsExchange:'aceita permuta|permuta',deed:'escritura|escriturado',registered:'averbado|averbada|averbacao'};
+ for(const [label,value]of Object.entries(raw.sourceFacts||{})){
+  const f=fold(label).replace(/[:?]/g,'').trim(),v=plain(value),n=fold(v);
+  let areaKey=areaField(f);if(/area.*util/.test(f))areaKey='usefulArea';if(areaKey)set(areaKey,v,label);
+  for(const [key,re]of Object.entries(labels))if(re.test(f)){set(key,v,label);if(key==='propertyTax'&&/anual|mensal/.test(f))set('propertyTaxPeriod',/anual/.test(f)?'annual':'monthly',label);}
+  for(const [key,words]of Object.entries(bools))if(new RegExp('^(?:'+words+')$').test(f)&&!/possibil|projeto|a consultar/.test(n)){
+   if(/^(sim|possui|com|disponivel|aceita|true|1)$/.test(n))set(key,true,label);
+   else if(/^(nao|sem|false|0)$/.test(n))set(key,false,label);
+  }
+ }
+ const listed=[...(Array.isArray(raw.features)?raw.features:[])];
+ for(const [heading,text]of Object.entries(raw.sourceSections||{}))if(/^(caracteristicas|caracteristicas do imovel|comodidades|diferenciais|infraestrutura|condominio)$/.test(fold(heading)))listed.push(...String(text).split(/[\n;,|•]/));
+ for(const item of listed){const s=fold(plain(item));if(!s||/possibil|projeto|espaco para|pode|opcional|previsao|futur|necessita/.test(s))continue;
+  for(const [key,words]of Object.entries(bools))if(new RegExp('^(?:(?:com|possui) )?(?:'+words+')(?: (?:completa|completo|individual|coletiva|aquecida|24 horas|24h))?$').test(s)&&values[key]===undefined){set(key,true,plain(item));evidence[key].source='property-amenity';}
+ }
+ return {values,evidence};
+}

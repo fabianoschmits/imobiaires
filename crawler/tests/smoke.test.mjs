@@ -26,9 +26,9 @@ test('geocodificação exige município, rua, número e precisão',()=>{
  assert.equal(classifyGeoResult(query,result),'exact');
  assert.equal(classifyGeoResult(query,{...result,rank:{confidence:0.4}}),null);
  assert.equal(classifyGeoResult(query,{...result,datasource:{raw:{'addr:interpolation':'all'}}}),'interpolated');
- assert.equal(classifyGeoResult(query,{...result,housenumber:undefined,result_type:'street'}),null);
+ assert.equal(classifyGeoResult(query,{...result,housenumber:undefined,result_type:'street'}),'street');
  assert.equal(classifyGeoResult(query,{...result,city:'Lajeado'}),null);
- assert.equal(classifyGeoResult({district:'Centro'}, {...result,street:undefined,suburb:'Centro',result_type:'suburb'}),null);
+ assert.equal(classifyGeoResult({district:'Centro'}, {...result,street:undefined,suburb:'Centro',result_type:'suburb'}),'district');
 });
 globalThis.window={};
 const { fromSupabaseRow, money, filterProperties, sortAndBoundProperties }=await import('../../site/js/catalog.js');

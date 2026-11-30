@@ -2,17 +2,16 @@
 export function reviewIssues(p) {
  const issues=[];
  const add=(field,message,blocking=true)=>issues.push({field,message,blocking});
+ // Server check is authoritative; optional fields never block publication here.
+ const labels={imovel_importado_nao_encontrado:'Imóvel importado não encontrado.',bloqueado_pelo_administrador:'Publicação bloqueada pelo administrador.',titulo_ausente:'Título ausente.',municipio_nao_confirmado:'Município não confirmado.',municipio_contraditorio:'Informações contraditórias sobre o município.',verificacao_duplicidade_falhou:'A verificação de duplicidade falhou.',possivel_duplicidade:'Possível duplicidade aguardando revisão.',sem_oferta_elegivel:'Nenhuma oferta elegível.',fonte_desabilitada:'Fonte desabilitada.',imobiliaria_inativa:'Imobiliária inativa.',anuncio_indisponivel:'Anúncio indisponível.',modalidade_desconhecida:'Modalidade desconhecida.',identidade_invalida:'Identidade externa inválida.',url_original_invalida:'Link original inválido.'};
+ for(const message of p.publication_check?.blockers||[])add('publication',labels[message]||message.replaceAll('_',' '));
  if(!p.title?.trim())add('title','Informe o título do imóvel.');
- if(!p.address?.trim())add('address','Confira e preencha o endereço.');
- if(!p.district?.trim())add('district','Informe o bairro ou a localidade.');
- if(!['Terreno','Casa','Apartamento','Comercial','Rural'].includes(p.type))add('type','Confirme o tipo do imóvel.');
- const lat=p.lat,lng=p.lng;
- if(lat==null||lng==null||!Number.isFinite(Number(lat))||!Number.isFinite(Number(lng))||Number(lat)<-29.85||Number(lat)>-29.2||Number(lng)<-52.65||Number(lng)>-51.8||!['exact','manual'].includes(p.location_precision))add('location','Marque e confirme a localização no mapa.');
- if(!p.offers?.some(o=>['published','import_staged'].includes(o.status))||!p.listings?.some(l=>l.status==='active'))add('offers','O anúncio não tem oferta ativa na fonte. Sincronize e confira sua disponibilidade.');
- if(p.duplicate_pending)add('duplicate','Há uma possível duplicidade. Resolva em Importações automáticas antes de publicar.');
- if(p.area==null)add('area','Área não informada; ficará sem metragem.',false);
- if(p.offers?.some(o=>o.price==null))add('price','Preço não informado; será exibido como “Consulte a imobiliária”.',false);
- if(!p.photo_url&&!p.photos?.length)add('photo','O anúncio está sem foto.',false);
+ if(p.duplicate_pending)add('duplicate','Possível duplicidade ainda não resolvida.');
+ if(!p.address?.trim())add('address','Endereço não divulgado; o visitante será orientado a confirmar.',false);
+ if(!p.district?.trim())add('district','Bairro ou localidade não informado.',false);
+ if(p.area==null)add('area','Metragem não informada no anúncio original.',false);
+ if(p.offers?.some(o=>o.price==null))add('price',p.metadata?.characteristics?.priceOnRequest===true?'Preço sob consulta.':'Preço não informado; será exibido como consulta à imobiliária.',false);
+ if(!p.photo_url&&!p.photos?.length)add('photo','Fotografias não disponibilizadas.',false);
  return issues;
 }
 
@@ -23,5 +22,6 @@ export function reviewPayload(form) {
   const n=Number(value);if(!Number.isFinite(n)||(name!=='lat'&&name!=='lng'&&(n<0||integer&&!Number.isInteger(n))))throw new Error(label+' inválido.');
   return n;
  };
- return {title:text('title'),type:text('type'),address:text('address'),district:text('district'),description:text('description'),area:number('area','Área'),beds:number('beds','Quartos',true),lat:number('lat','Latitude'),lng:number('lng','Longitude')};
+ let characteristics;try{characteristics=JSON.parse(text('characteristics')||'{}');}catch{throw new Error('Características: JSON inválido.');}if(!characteristics||Array.isArray(characteristics)||typeof characteristics!=='object')throw new Error('Características devem ser um objeto JSON.');
+ return {characteristics,title:text('title'),type:text('type'),address:text('address'),district:text('district'),description:text('description'),area:number('area','Área'),beds:number('beds','Quartos',true),lat:number('lat','Latitude'),lng:number('lng','Longitude')};
 }

@@ -13,20 +13,21 @@ export function mountSyncAdmin({session,isAdmin,onBack}){
   if(reviewMap){reviewMap.remove();reviewMap=null;}
   view.innerHTML='<h2>Importações automáticas</h2><p id="syncMessage" role="status">Carregando…</p>';
   try{
-   const [stats,ss,aa,runs,errors,queue,candidates,locations]=await Promise.all([
+   const [stats,ss,aa,runs,errors,queue,candidates,locations,v2]=await Promise.all([
     api('POST','rpc/import_dashboard_stats',{}),api('GET','import_sources?select=*&order=name'),api('GET','agencies?select=id,name&order=name'),
     api('GET','import_runs?select=*&order=started_at.desc&limit=20'),api('GET','import_errors?select=*&order=created_at.desc&limit=15'),
     api('GET','import_requests?select=*&order=requested_at.desc&limit=15'),api('GET','duplicate_candidates?status=eq.pending&select=*&limit=20'),
-    api('GET','properties?origin=eq.imported&select=id,title,address,lat,lng,location_precision,location_locked,metadata&order=created_at.desc&limit=100')]);
+    api('GET','properties?origin=eq.imported&select=id,title,address,lat,lng,location_precision,location_locked,metadata&order=created_at.desc&limit=100'),api('POST','rpc/import_v2_metrics',{})]);
+   Object.assign(stats,v2,{properties:v2.imported,...v2.locations});
    sources=ss;agencies=aa;
-   const labels={sources:'Fontes habilitadas',properties:'Imóveis importados',sale:'Ofertas de venda',rent:'Ofertas de aluguel',exact:'Coordenadas exatas',interpolated:'Interpoladas',approximate:'Aproximadas',unknown:'Sem localização',duplicates:'Possíveis duplicidades',errors:'Fontes com erros',new:'Novos na última execução',updated:'Atualizados na última execução'};
+   const labels={sources:'Fontes habilitadas',properties:'Imóveis importados',published:'Publicados',review:'Em revisão',unavailable:'Indisponíveis',manual:'Localização manual',street:'Localização por rua',district:'Localização por bairro',sale:'Ofertas de venda',rent:'Ofertas de aluguel',exact:'Coordenadas exatas',interpolated:'Interpoladas',approximate:'Aproximadas',unknown:'Sem localização',duplicates:'Possíveis duplicidades',errors:'Fontes com erros',new:'Novos na última execução',updated:'Atualizados na última execução'};
    view.innerHTML=`<div class="painel-top"><h2>Importações automáticas</h2><button class="secondary" id="syncRefresh">Atualizar</button></div>
-    <p id="syncMessage" role="status">A fila será processada quando o worker executar. A carga inicial fica em revisão. Publicar a fonte torna os anúncios visíveis no site público ligado a este banco.</p>
+    <p id="syncMessage" role="status">A fila será processada quando o worker executar. Anúncios elegíveis são publicados automaticamente. Apenas problemas bloqueantes exigem revisão.</p>
     <div class="painel-stats">${Object.entries(labels).map(([key,label])=>`<div class="stat-card"><small>${label}</small><strong>${esc(stats[key]??0)}</strong></div>`).join('')}</div>
-    <p>Última sincronização: ${stats.lastSync?esc(new Date(stats.lastSync).toLocaleString('pt-BR')):'Ainda não concluída'}</p>
-    <div class="sync-actions"><a class="primary" href="/painel-revisao">Revisar e publicar imóveis</a><button class="secondary" data-sync="">Sincronizar agora</button><button class="secondary" id="syncGeocode">Processar geocodificação</button><button class="secondary" id="syncNew">Cadastrar fonte</button></div>
+    <p>Geoapify: ${esc(v2.api_requests??0)} consultas registradas ${v2.api_day?'em '+esc(v2.api_day):''} (consumo deste worker).</p><p>Próximas execuções: 00:00, 06:00, 12:00 e 18:00 (Brasília; pode haver atraso do GitHub).</p><p>Última sincronização: ${stats.lastSync?esc(new Date(stats.lastSync).toLocaleString('pt-BR')):'Ainda não concluída'}</p>
+    <div class="sync-actions"><a class="primary" href="/painel-revisao">Revisar e publicar imóveis</a><button class="secondary" data-sync="">Sincronizar agora</button><button class="primary" id="syncPublishEligible">Publicar todos os elegíveis</button><button class="secondary" id="syncGeocode">Processar geocodificação</button><button class="secondary" id="syncNew">Cadastrar fonte</button></div>
     <div id="syncEditor" hidden></div>
-    <h3>Fontes</h3><div class="sync-table"><table><thead><tr><th>Fonte</th><th>Adaptador</th><th>Estado</th><th>Ações</th></tr></thead><tbody>${sources.map(s=>`<tr><td>${esc(s.name)}<small>${esc(s.configuration?.note||'')}</small></td><td>${esc(s.adapter_type)}</td><td>${s.enabled?'Habilitada':'Desabilitada'} · ${s.configuration?.publish?'Publicada':'Em revisão'}</td><td><button data-source-edit="${esc(s.id)}">Editar</button><button data-sync="${esc(s.id)}" ${!s.enabled?'disabled':''}>Sincronizar agora</button><button data-publish="${esc(s.id)}">Publicar carga revisada</button></td></tr>`).join('')}</tbody></table></div>
+    <h3>Fontes</h3><div class="sync-table"><table><thead><tr><th>Fonte</th><th>Adaptador</th><th>Estado</th><th>Ações</th></tr></thead><tbody>${sources.map(s=>`<tr><td>${esc(s.name)}<small>${esc(s.configuration?.note||'')}</small></td><td>${esc(s.adapter_type)}</td><td>${s.enabled?'Habilitada':'Desabilitada'} · ${s.configuration?.publish?'Publicada':'Em revisão'}</td><td><button data-source-edit="${esc(s.id)}">Editar</button><button data-sync="${esc(s.id)}" ${!s.enabled?'disabled':''}>Sincronizar agora</button></td></tr>`).join('')}</tbody></table></div>
     <h3>Solicitações</h3><div class="sync-table">${table(queue,['source_id','kind','status','requested_at','result'])}</div>
     <h3>Execuções recentes</h3><div class="sync-table">${table(runs,['source_id','status','is_complete','discovered_count','imported_count','updated_count','error_count','started_at'])}</div>
     <h3>Falhas e revisão de município</h3><div class="sync-table">${table(errors,['source_id','error_type','message','source_url'])}</div>
@@ -38,9 +39,9 @@ export function mountSyncAdmin({session,isAdmin,onBack}){
    view.onclick=e=>{const b=e.target.closest('button');if(!b)return;
     if(b.id==='syncRefresh')run(load);
     if(b.hasAttribute('data-sync'))run(async()=>{await api('POST','import_requests',{source_id:b.dataset.sync||null,kind:'sync'});message('Solicitação na fila. O processamento começa quando o worker executar.');});
+    if(b.id==='syncPublishEligible')run(async()=>{b.disabled=true;let after='',published=0,blocked=0;try{for(;;){const result=await api('POST','rpc/publish_eligible_imports',{p_limit:100,p_after:after});published+=result.published||0;blocked+=result.blocked||0;message(`Processando: ${published} publicados, ${blocked} bloqueados.`);if(!result.processed||!result.next_after||result.next_after===after)break;after=result.next_after;}await load();message(`Publicação concluída: ${published} publicados; ${blocked} com problemas bloqueantes. Consulte a revisão.`);}finally{b.disabled=false;}});
     if(b.id==='syncGeocode')run(async()=>{await api('POST','import_requests',{kind:'geocode'});message('Geocodificação solicitada; aguardando worker e chave do provedor.');});
     if(b.id==='syncNew'||b.dataset.sourceEdit)editSource(sources.find(s=>s.id===b.dataset.sourceEdit));
-    if(b.dataset.publish)run(async()=>{if(!confirm('Publicar os anúncios revisados desta fonte na base compartilhada com o site público?'))return;await api('POST','rpc/publish_import_source',{p_source_id:b.dataset.publish});await load();message('Carga publicada.');});
     if(b.dataset.location)locationEditor(locations.find(p=>p.id===b.dataset.location));
     if(b.dataset.retryGeo)run(async()=>{await api('POST','rpc/review_import_location',{p_property_id:b.dataset.retryGeo,p_retry:true});message('Endereço enviado novamente à fila de geocodificação.');});
     if(b.dataset.duplicate)run(()=>duplicateEditor(candidates.find(c=>c.id===b.dataset.duplicate)));

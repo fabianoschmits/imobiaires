@@ -8,8 +8,13 @@
     "enabled": true,
     "configuration": {
       "verifiedAt": "2026-11-30",
-      "publish": false,
-      "rejectedCoordinates": [{"lat": -29.6245229, "lng": -52.1938854}],
+      "publish": true,
+      "rejectedCoordinates": [
+        {
+          "lat": -29.6245229,
+          "lng": -52.1938854
+        }
+      ],
       "startUrls": [
         "https://imobiliariavenancio.com.br/sitemap.xml"
       ],
@@ -34,7 +39,7 @@
     "enabled": true,
     "configuration": {
       "verifiedAt": "2026-11-30",
-      "publish": false,
+      "publish": true,
       "startUrls": [
         "https://www.urbanizaimoveisrs.com.br/imovel/?finalidade=venda",
         "https://www.urbanizaimoveisrs.com.br/imovel/?finalidade=locacao"
@@ -62,7 +67,7 @@
     "enabled": true,
     "configuration": {
       "verifiedAt": "2026-11-30",
-      "publish": false,
+      "publish": true,
       "detailPattern": "/imovel/",
       "catalogPattern": null,
       "allowedHosts": [
@@ -107,9 +112,10 @@
     "enabled": true,
     "configuration": {
       "verifiedAt": "2026-11-30",
-      "publish": false,
+      "publish": true,
       "startUrls": [
-        "https://www.weberimoveisva.com.br/imoveis/venda/"
+        "https://www.weberimoveisva.com.br/imoveis/venda/",
+        "https://www.weberimoveisva.com.br/imoveis/aluguel/"
       ],
       "detailPattern": "/imovel/(venda|aluguel)/.+/\\d+/",
       "catalogPattern": "/imoveis/(venda/|aluguel/|listaimoveis\\.php\\?pagina=)",

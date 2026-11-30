@@ -45,10 +45,10 @@ async function req(method, path, body, session, extraHeaders = {}) {
 }
 
 async function paginatedProperties(path,session=null){
-  const rows=[];
+  const rows=[],seen=new Set();
   for(let offset=0;;offset+=500){
     const page=await req('GET',path+'&limit=500&offset='+offset,null,session);
-    rows.push(...page);if(page.length<500)return rows;
+    for(const row of page)if(!seen.has(row.id)){seen.add(row.id);rows.push(row);}if(page.length<500)return rows;
   }
 }
 
@@ -180,7 +180,7 @@ export async function fetchAgencyBySlug(slug) {
 export async function fetchPropertiesByAgency(agencyId) {
   // PostgREST embedded filter: use the resource-embedding filter syntax
   return paginatedProperties(
-    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc,id.asc`,
+    `/rest/v1/properties?status=eq.published&select=id,title,type,deal,district,address,lat,lng,area,front,depth,beds,description,points,photo_url,photos,origin,is_demo,created_by,location_precision,characteristics:metadata->characteristics,offers!inner(id,price,deal_type,status,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc,id.asc`,
     null
   );
 }
@@ -212,7 +212,7 @@ export async function getMyAgency(session) {
 export async function fetchProperties() {
   // Fetch published properties with their offers and agency info
   // Using LEFT JOIN (no !inner) so properties without offers still appear
-  return paginatedProperties('/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc,id.asc');
+  return paginatedProperties('/rest/v1/properties?status=eq.published&select=id,title,type,deal,district,address,lat,lng,area,front,depth,beds,description,points,photo_url,photos,origin,is_demo,created_by,location_precision,characteristics:metadata->characteristics,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc,id.asc');
 }
 
 /* ─── Properties (painel) ─── */
@@ -348,3 +348,6 @@ export async function uploadPhoto(session, file, propertyId) {
 
 // Uses the existing authenticated transport; importer tables enforce admin RLS.
 export const syncAdminRequest = (session,method,path,body) => req(method,'/rest/v1/'+path,body,session);
+
+/** Public, reduced price history for a published property; internal provenance remains private. */
+export async function fetchPublicPriceHistory(propertyId){return req('POST','/rest/v1/rpc/get_public_price_history',{p_property_id:propertyId},null);}

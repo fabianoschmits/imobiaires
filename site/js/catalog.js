@@ -28,6 +28,7 @@ export function fromSupabaseRow(row) {
   const offers = (row.offers || [])
     .filter(o=>!o.status || o.status==='published')
     .map((o) => ({
+      id: o.id,
       agency: o.agencies?.name || 'Imobiliária',
       price: o.price == null ? null : Number(o.price),
       deal_type: o.deal_type || row.deal,
@@ -51,14 +52,15 @@ export function fromSupabaseRow(row) {
     lat: row.lat == null ? null : Number(row.lat),
     lng: row.lng == null ? null : Number(row.lng),
     area: row.area == null ? null : Number(row.area),
-    front: row.front || 0,
-    depth: row.depth || 0,
-    beds: row.beds || 0,
+    front: row.front ?? null,
+    depth: row.depth ?? null,
+    beds: row.beds ?? null,
     deal: primaryDeal || 'Venda',
     location_precision: row.location_precision || 'unknown',
     address: row.address || '',
-    bathrooms: row.metadata?.bathrooms ?? null,
-    parkingSpaces: row.metadata?.parkingSpaces ?? null,
+    characteristics: row.characteristics || row.metadata?.characteristics || {},
+    bathrooms: row.characteristics?.bathrooms ?? row.metadata?.characteristics?.bathrooms ?? row.metadata?.bathrooms ?? null,
+    parkingSpaces: row.characteristics?.parkingSpaces ?? row.metadata?.characteristics?.parkingSpaces ?? row.metadata?.parkingSpaces ?? null,
     origin: row.origin || 'manual',
     allOffers: offers,
     description: row.description || '',
@@ -164,7 +166,11 @@ export function filterProperties(properties, { search, mode, fav, type, filters 
       (!filters.maxArea || p.area!=null && p.area <= filters.maxArea) &&
       (!filters.bairro || p.district === filters.bairro) &&
       (!filters.negocio || p.deal === filters.negocio) &&
-      (!filters.multiOffer || p.offers.length > 1)
+      (!filters.multiOffer || p.offers.length > 1) &&
+      (!filters.minBeds || p.beds!=null && p.beds>=filters.minBeds) &&
+      (!filters.minBathrooms || p.bathrooms!=null && p.bathrooms>=filters.minBathrooms) &&
+      (!filters.minParking || p.parkingSpaces!=null && p.parkingSpaces>=filters.minParking) &&
+      (!filters.feature || p.characteristics?.[filters.feature]===true)
     );
   });
 }

@@ -39,6 +39,9 @@ export function structured($,url){
  raw.sourceSections={};
  $('.Body section').each((i,e)=>{const heading=plain($(e).find('h2,h3').first().text());if(!heading||['descricao do imovel','localizacao'].includes(fold(heading)))return;const content=$(e).clone();content.children('h2,h3').remove();const text=plain(content.html());if(text)raw.sourceSections[heading]=text;});
  raw.photoEvidence='property-schema';
+ // Consultation is an explicit property-price label, never a missing/zero price.
+ const priceLabel=$('.Detail__info.highlight-info').find('span').filter((i,e)=>/^consulte(?: o pre[cç]o)?$/i.test(plain($(e).text()))).first().text();
+ if(priceLabel&&raw.deals.length===1)raw.priceOnRequest={[raw.deals[0]]:true};
  return raw;
 }
 export const linkMatches=(url,pattern)=>new RegExp(pattern,'i').test(url);

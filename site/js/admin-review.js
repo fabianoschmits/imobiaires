@@ -51,6 +51,7 @@ function openProperty(p){
    ${field('district','Bairro ou localidade',p.district,'text','maxlength="200"')}
    ${field('address','Endereço confirmado em Venâncio Aires / RS',p.address,'text','maxlength="500"')}
    ${field('area','Área (m², opcional)',p.area,'number','min="0" step="any"')}${field('beds','Quartos (opcional)',p.beds,'number','min="0" step="1"')}
+   <label class="review-wide">Características adicionais (JSON; null = desconhecido, false = não)<textarea name="characteristics" rows="8">${esc(JSON.stringify(p.metadata?.characteristics||{},null,2))}</textarea></label>
    <label class="review-wide">Descrição<textarea name="description" rows="5" maxlength="30000">${esc(p.description||'')}</textarea></label>
   </div>
   <h3>Localização no mapa</h3><p class="review-map-help">Clique no local do imóvel ou arraste o marcador. Você também pode preencher latitude e longitude e usar “Aplicar coordenadas”. A posição precisa estar dentro de Venâncio Aires.</p>
@@ -58,10 +59,12 @@ function openProperty(p){
   <div class="review-fields">${field('lat','Latitude',p.lat,'number','step="any" min="-90" max="90"')}${field('lng','Longitude',p.lng,'number','step="any" min="-180" max="180"')}</div>
   <button type="button" id="applyCoordinates" class="secondary">Aplicar coordenadas</button>
   <label style="margin:18px 0;display:block"><input style="width:auto;margin-right:8px" type="checkbox" name="confirm_location" id="confirmLocation"> Confirmo que o marcador corresponde ao imóvel, em Venâncio Aires / RS.</label>
-  <div class="review-actions"><button type="submit" class="secondary">Salvar correções</button><button type="button" id="publishProperty" class="publish">${p.status==='published'?'Salvar e atualizar no mapa':'Publicar no mapa'}</button></div>
+  <div class="review-actions"><button type="submit" class="secondary">Salvar correções</button><button type="button" id="publishProperty" class="publish">${p.status==='published'?'Salvar e atualizar anúncio':'Publicar anúncio'}</button></div>
+  <button type="button" id="toggleAutoPublication" class="secondary">${p.metadata?.publicationBlocked?'Permitir publicação automática':'Bloquear publicação automática'}</button>
   <p class="review-map-help">Publicar torna este imóvel visível no site público. Preço sob consulta e área desconhecida podem permanecer assim. Somente os dados deste imóvel serão publicados.</p>
   </form>`;
  const form=$('propertyReviewForm');form.addEventListener('input',changed);
+ $('toggleAutoPublication').onclick=()=>action(async()=>{await api('POST','rpc/set_import_publication_block',{p_property_id:p.id,p_blocked:!p.metadata?.publicationBlocked});await loadQueue(p.id);status('Preferência de publicação automática salva.');});
  if(window.L){
   const located=p.lat!=null&&p.lng!=null;
   map=L.map('propertyReviewMap').setView(located?[p.lat,p.lng]:[-29.606,-52.192],located?17:12);
@@ -93,10 +96,10 @@ function save(publish){
  const candidate={...selected,...data,location_precision:locationConfirmed?'manual':selected.location_precision};
  const blocking=reviewIssues(candidate).filter(i=>i.blocking);
  $('detailIssues').innerHTML=issuesHtml(blocking,reviewIssues(candidate).filter(i=>!i.blocking));
- if((publish||selected.status==='published')&&blocking.length)return status('Corrija as pendências destacadas antes de publicar ou atualizar o imóvel.',true);
+ // Backend revalidates current data after saving corrections; displayed checks may describe the previous snapshot.
  if(publish&&!confirm('Publicar este imóvel no site público com os dados e a posição conferidos?'))return;
  const id=selected.id;
- action(async()=>{await api('POST','rpc/review_import_property',{p_property_id:id,p_data:data,p_publish:publish});dirty=false;await loadQueue(id);status(publish?'Imóvel publicado. O marcador está disponível no mapa público.':'Correções salvas. O imóvel mantém seu estado de publicação.');});
+ action(async()=>{await api('POST','rpc/review_import_property',{p_property_id:id,p_data:data,p_publish:publish});dirty=false;await loadQueue(id);status(publish?'Imóvel publicado. Anúncio disponível no catálogo público.':'Correções salvas. O imóvel mantém seu estado de publicação.');});
 }
 async function loadErrors(reset=false){
  if(reset){errorOffset=0;$('sourceErrors').innerHTML='';}
@@ -114,7 +117,7 @@ async function init(){
   await loadQueue();await loadErrors(true);status('Selecione um imóvel. Erros em vermelho impedem a publicação; avisos indicam informações opcionais.');
   $('reviewFilters').onsubmit=e=>{e.preventDefault();if(canLeave()){dirty=false;offset=0;action(()=>loadQueue());}};
   for(const [id,delta]of [['reviewPrev',-pageSize],['reviewNext',pageSize]])$(id).onclick=()=>{if(canLeave()){dirty=false;offset=Math.max(0,offset+delta);action(()=>loadQueue());}};
-  $('reviewRows').onclick=e=>{const b=e.target.closest('[data-property]');if(!b||busy||!canLeave())return;openProperty(rows.find(p=>p.id===b.dataset.property));status('Corrija os campos destacados e confirme a posição antes de publicar.');};
+  $('reviewRows').onclick=e=>{const b=e.target.closest('[data-property]');if(!b||busy||!canLeave())return;openProperty(rows.find(p=>p.id===b.dataset.property));status('Corrija os campos destacados e confira os avisos; localização é opcional.');};
   $('moreErrors').onclick=()=>action(()=>loadErrors());
   $('sourceErrors').onclick=e=>{const b=e.target.closest('[data-retry-source]');if(!b)return;action(async()=>{await api('POST','import_requests',{source_id:b.dataset.retrySource,kind:'sync'});status('Nova coleta solicitada. Será processada quando o worker executar.');});};
  }catch(e){status('Não foi possível carregar a revisão: '+readableError(e),true);}
