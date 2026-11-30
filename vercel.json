@@ -4,7 +4,7 @@
   "rewrites": [
     {
       "source": "/:slug((?!js/|painel(?:-revisao)?(?:\\.html)?$|imobiliarias?(?:\\.html)?$|favicon|index|base\\.css|style\\.css|painel\\.css).*)",
-      "destination": "/imobiliaria.html"
+      "destination": "/imobiliaria"
     }
   ],
   "headers": [
