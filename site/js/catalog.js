@@ -2,14 +2,17 @@ import { BASE_PROPERTIES } from './config.js';
 import { icon } from './icons.js';
 
 export const money = (n) =>
-  Number(n).toLocaleString('pt-BR', {
+  n == null || !Number.isFinite(Number(n)) || Number(n) <= 0 ? 'Consulte a imobiliária' : Number(n).toLocaleString('pt-BR', {
     style: 'currency',
     currency: 'BRL',
     maximumFractionDigits: 0,
   });
 
 export const fmt = (n) =>
-  Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+  n == null ? 'Não informado' : Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
+export const hasLocation = p => Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat)<=90 && Math.abs(p.lng)<=180 && !(p.lat===0&&p.lng===0);
+export const publicUrl = v => { try { const u=new URL(v);return ['https:','http:'].includes(u.protocol)?u.href:''; } catch { return ''; } };
 
 export const esc = (v) =>
   String(v ?? '').replace(
@@ -23,29 +26,41 @@ export const esc = (v) =>
  */
 export function fromSupabaseRow(row) {
   const offers = (row.offers || [])
+    .filter(o=>!o.status || o.status==='published')
     .map((o) => ({
       agency: o.agencies?.name || 'Imobiliária',
-      price: o.price || 0,
+      price: o.price == null ? null : Number(o.price),
+      deal_type: o.deal_type || row.deal,
+      source_url: publicUrl(o.source_url),
+      previous_price: o.previous_price == null ? null : Number(o.previous_price),
+      last_seen_at: o.last_seen_at,
       phone: o.agencies?.phone || '',
       logo_url: o.agencies?.logo_url || '',
       creci: o.agencies?.creci || '',
       slug: o.agencies?.slug || '',
       agency_id: o.agency_id,
     }))
-    .sort((a, b) => a.price - b.price);
+    .sort((a, b) => (a.price??Infinity) - (b.price??Infinity));
+  const primaryDeal = offers.some(o=>o.deal_type===row.deal) ? row.deal : offers[0]?.deal_type || row.deal;
 
   return {
     id: row.id,
     title: row.title || '',
     type: row.type || 'Terreno',
     district: row.district || '',
-    lat: row.lat || 0,
-    lng: row.lng || 0,
-    area: row.area || 0,
+    lat: row.lat == null ? null : Number(row.lat),
+    lng: row.lng == null ? null : Number(row.lng),
+    area: row.area == null ? null : Number(row.area),
     front: row.front || 0,
     depth: row.depth || 0,
     beds: row.beds || 0,
-    deal: row.deal || 'Venda',
+    deal: primaryDeal || 'Venda',
+    location_precision: row.location_precision || 'unknown',
+    address: row.address || '',
+    bathrooms: row.metadata?.bathrooms ?? null,
+    parkingSpaces: row.metadata?.parkingSpaces ?? null,
+    origin: row.origin || 'manual',
+    allOffers: offers,
     description: row.description || '',
     points: Array.isArray(row.points)
       ? row.points
@@ -57,7 +72,7 @@ export function fromSupabaseRow(row) {
     photos: Array.isArray(row.photos) && row.photos.length
       ? row.photos
       : (row.photo_url ? [row.photo_url] : []),
-    offers: offers.filter((o) => o.price > 0),
+    offers: offers.filter(o=>o.deal_type===primaryDeal),
     mine: false,
     is_demo: row.is_demo || false,
     created_by: row.created_by || null,
@@ -73,7 +88,7 @@ export function getAllProperties(mine, extra) {
   }));
 }
 
-export const getMinPrice = (p) => p.offers[0].price;
+export const getMinPrice = (p) => p.offers.find(o=>o.price>0)?.price ?? null;
 
 export function formatRefCode(p) {
   if (!p) return '';
@@ -90,7 +105,7 @@ export function formatRefCode(p) {
 }
 
 export const getCompactPrice = (p) =>
-  p.deal === 'Aluguel'
+  getMinPrice(p)==null ? 'Consulte a imobiliária' : p.deal === 'Aluguel'
     ? money(getMinPrice(p)) + '/mês'
     : getMinPrice(p) >= 1000000
       ? 'R$ ' + fmt(getMinPrice(p) / 1000000) + ' mi'
@@ -105,6 +120,7 @@ export function getShortLabel(p) {
     Comercial: 'Com',
   };
   const t = typeMap[p.type] || p.type;
+  if(!p.area && !p.beds) return deal+t;
   const detail = (p.type === 'Casa' || p.type === 'Apartamento') && p.beds
     ? `${p.beds}q`
     : `${fmt(p.area)}m²`;
@@ -118,7 +134,10 @@ export function filterProperties(properties, { search, mode, fav, type, filters 
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
-  return properties.filter((p) => {
+  return properties.map(p=>{
+    const deal=filters.negocio||p.deal;
+    return {...p,deal,offers:(p.allOffers||p.offers).filter(o=>!o.deal_type||o.deal_type===deal)};
+  }).filter((p) => {
     const text = (
       p.title +
       ' ' +
@@ -135,13 +154,14 @@ export function filterProperties(properties, { search, mode, fav, type, filters 
       .replace(/[\u0300-\u036f]/g, '');
 
     return (
+      p.offers.length > 0 &&
       (!s || text.includes(s)) &&
       (mode !== 'saved' || fav.has(p.id)) &&
       (type === 'Todos' || p.type === type) &&
-      (!filters.minPrice || getMinPrice(p) >= filters.minPrice) &&
-      (!filters.maxPrice || getMinPrice(p) <= filters.maxPrice) &&
-      (!filters.minArea || p.area >= filters.minArea) &&
-      (!filters.maxArea || p.area <= filters.maxArea) &&
+      (!filters.minPrice || getMinPrice(p)!=null && getMinPrice(p) >= filters.minPrice) &&
+      (!filters.maxPrice || getMinPrice(p)!=null && getMinPrice(p) <= filters.maxPrice) &&
+      (!filters.minArea || p.area!=null && p.area >= filters.minArea) &&
+      (!filters.maxArea || p.area!=null && p.area <= filters.maxArea) &&
       (!filters.bairro || p.district === filters.bairro) &&
       (!filters.negocio || p.deal === filters.negocio) &&
       (!filters.multiOffer || p.offers.length > 1)
@@ -151,15 +171,15 @@ export function filterProperties(properties, { search, mode, fav, type, filters 
 
 export function sortAndBoundProperties(filtered, { map, withinBounds, sort }) {
   const bounded = filtered.filter(
-    (p) => !map || !withinBounds || map.getBounds().contains([p.lat, p.lng])
+    (p) => !hasLocation(p) || !map || !withinBounds || map.getBounds().contains([p.lat, p.lng])
   );
   return bounded.sort((x, y) =>
     sort === 'low'
-      ? getMinPrice(x) - getMinPrice(y)
+      ? (getMinPrice(x)??Infinity) - (getMinPrice(y)??Infinity)
       : sort === 'high'
-        ? getMinPrice(y) - getMinPrice(x)
+        ? (getMinPrice(y)??-Infinity) - (getMinPrice(x)??-Infinity)
         : sort === 'sqm'
-          ? getMinPrice(x) / x.area - getMinPrice(y) / y.area
+          ? (getMinPrice(x)&&x.area?getMinPrice(x)/x.area:Infinity) - (getMinPrice(y)&&y.area?getMinPrice(y)/y.area:Infinity)
           : sort === 'area'
             ? y.area - x.area
             : 0

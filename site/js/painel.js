@@ -1,3 +1,4 @@
+import { mountSyncAdmin } from './imports-admin.js';
 'use strict';
 import { signIn, signUp, signOut, refreshSession, createAgency, updateAgency, updatePassword, getMyAgency, fetchMyProperties, upsertProperty, uploadPhoto, deleteProperty, upsertOffer, isAdmin, createPropertyWithOffer } from './supabase.js';
 import { money, fmt, esc, renderIllustration, formatRefCode } from './catalog.js';
@@ -9,6 +10,7 @@ const MAX_PHOTOS = 10;
 const $ = (s) => document.getElementById(s);
 let session = null;
 let myAgency = null;
+let syncAdmin = null;
 let adminMode = false; // true when logged in as admin
 let toastTimer;
 
@@ -43,7 +45,7 @@ function showAuth() {
 async function showDash() {
   $('authScreen').hidden = true;
   $('dashScreen').hidden = false;
-  adminMode = session?.user?.email === ADMIN_EMAIL;
+  adminMode = await isAdmin(session);
   if (!readStorage('welcomed', false)) {
     openDialog('welcomeDialog');
   }
@@ -66,11 +68,13 @@ async function showDash() {
       pubLink.hidden = true;
     }
   }
+  syncAdmin = mountSyncAdmin({ session, isAdmin: adminMode, onBack: () => switchDashTab('anuncios') });
   switchDashTab('anuncios');
   await renderDash();
 }
 
 function switchDashTab(tab) {
+  syncAdmin?.hide();
   $('anunciosView').hidden = tab !== 'anuncios';
   $('perfilView').hidden = tab !== 'perfil';
   $('senhaView').hidden = tab !== 'senha';

@@ -942,3 +942,6 @@ dialog #toast {
   .modalfoot > * { flex: 1 1 auto; }
   .formgrid { grid-template-columns: 1fr; }
 }
+
+.pin.approximate { border-style:dashed; opacity:.85; }
+.price-reduction { color:var(--green,#16845e);display:block; }

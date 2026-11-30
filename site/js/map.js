@@ -1,5 +1,5 @@
 import { CENTER, MAP_PROVIDERS } from './config.js';
-import { esc, getShortLabel } from './catalog.js';
+import { esc, getShortLabel, hasLocation } from './catalog.js';
 
 export function createMapController({ onRender, onSelect, onMapError, onMapClick }) {
   let map = null;
@@ -93,6 +93,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     if (!map || drawing) return;
     group.clearLayers();
     properties.forEach((p) => {
+      if (!hasLocation(p)) return;
       if (p.points.length >= 3 && map.getZoom() >= 16) {
         L.polygon(p.points, {
           color: '#63ebad',
@@ -108,7 +109,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
         className: 't360-marker',
         html:
           '<span class="pin ' +
-          (activeId === p.id ? 'active' : '') +
+          (activeId === p.id ? 'active ' : '') + (['street','district','interpolated'].includes(p.location_precision) ? 'approximate' : '') +
           '">' +
           getPinIcon(p) +
           '<span class="pin-price">' +
@@ -120,7 +121,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
       });
       L.marker([p.lat, p.lng], {
         icon,
-        title: p.title,
+        title: p.title + (['street','district','interpolated'].includes(p.location_precision) ? ' — Localização aproximada' : ''),
         keyboard: true,
         zIndexOffset: activeId === p.id ? 1000 : 0,
       })
@@ -130,7 +131,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   }
 
   function flyTo(lat, lng) {
-    if (map) map.flyTo([lat, lng], Math.max(map.getZoom(), 18), { duration: 0.55 });
+    if (map && hasLocation({lat,lng})) map.flyTo([lat, lng], Math.max(map.getZoom(), 18), { duration: 0.55 });
   }
 
   /** Fly to a geocoded address and place a temporary pulsing marker */
@@ -158,6 +159,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
 
   function fitAll(properties) {
     if (!map) return;
+    properties = properties.filter(hasLocation);
     if (properties.length) {
       map.fitBounds(
         properties.map((x) => [x.lat, x.lng]),

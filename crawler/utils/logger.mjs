@@ -1,0 +1,2 @@
+export function safeMessage(value){let text=String(value??'');for(const name of ['SUPABASE_SERVICE_ROLE_KEY','SUPABASE_ACCESS_TOKEN','GEOCODING_API_KEY']){const secret=process.env[name];if(secret)text=text.replaceAll(secret,'[redacted]');}return text.replace(/([?&](?:api_?key|access_token|token|secret|password)=)[^&\s]+/gi,'$1[redacted]');}
+export const log=value=>console.log(safeMessage(typeof value==='string'?value:JSON.stringify(value)));

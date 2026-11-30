@@ -108,8 +108,7 @@ export async function getUser(session) {
 /* ─── Admin check ─── */
 export async function isAdmin(session) {
   if (!session) return false;
-  const user = await getUser(session);
-  return user?.email === 'fabiano.schmits@outlook.com';
+  return Boolean(await req('POST','/rest/v1/rpc/is_admin',{},session));
 }
 
 /* ─── Agencies ─── */
@@ -207,12 +206,11 @@ export async function getMyAgency(session) {
 export async function fetchProperties() {
   // Fetch published properties with their offers and agency info
   // Using LEFT JOIN (no !inner) so properties without offers still appear
-  return req(
-    'GET',
-    '/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc',
-    null,
-    null
-  );
+  const rows=[];
+  for(let offset=0;;offset+=500){
+    const page=await req('GET','/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc,id.asc&limit=500&offset='+offset,null,null);
+    rows.push(...page);if(page.length<500)return rows;
+  }
 }
 
 /* ─── Properties (painel) ─── */
@@ -227,7 +225,7 @@ export async function fetchMyProperties(session, agencyId, adminMode = false) {
     // Admin: return all properties
     return req(
       'GET',
-      '/rest/v1/properties?select=*,offers(id,price,deal_type,agency_id,agencies(name,phone))&order=created_at.desc',
+      '/rest/v1/properties?select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc',
       null,
       session
     );
@@ -235,7 +233,7 @@ export async function fetchMyProperties(session, agencyId, adminMode = false) {
   // Regular agency: only properties created by this user
   return req(
     'GET',
-    `/rest/v1/properties?created_by=eq.${session.user.id}&select=*,offers(id,price,deal_type,agency_id,agencies(name,phone))&order=created_at.desc`,
+    `/rest/v1/properties?created_by=eq.${session.user.id}&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc`,
     null,
     session
   );
@@ -295,7 +293,7 @@ export async function deleteProperty(session, id) {
 export async function upsertOffer(session, { property_id, agency_id, deal_type, price }) {
   await req(
     'POST',
-    '/rest/v1/offers?on_conflict=property_id,agency_id',
+    '/rest/v1/offers?on_conflict=property_id,agency_id,deal_type',
     { property_id, agency_id, deal_type, price, status: 'published' },
     session,
     { Prefer: 'resolution=merge-duplicates,return=representation' }
@@ -350,3 +348,6 @@ export async function uploadPhoto(session, file, propertyId) {
   if (!res.ok) throw new Error('Upload falhou: ' + (await res.text()));
   return `${SUPABASE_URL}/storage/v1/object/public/property-photos/${path}`;
 }
+
+// Uses the existing authenticated transport; importer tables enforce admin RLS.
+export const syncAdminRequest = (session,method,path,body) => req(method,'/rest/v1/'+path,body,session);

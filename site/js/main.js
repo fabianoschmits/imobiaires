@@ -9,6 +9,8 @@ import {
   renderIllustration,
   fromSupabaseRow,
   formatRefCode,
+  hasLocation,
+  publicUrl,
 } from './catalog.js';
 import { createMapController } from './map.js';
 import { fetchProperties } from './supabase.js';
@@ -41,7 +43,7 @@ let nearbyCenter = null;
  */
 const all = () => {
   if (supabaseProps) {
-    return supabaseProps.filter((p) => p.offers.length > 0 && p.offers[0].price > 0);
+    return supabaseProps.filter((p) => p.offers.length > 0);
   }
   // Before Supabase resolves, return empty to avoid showing stale/fake data
   return [];
@@ -192,7 +194,7 @@ function render() {
             (p.front ? '<span>' + fmt(p.front) + ' × ' + fmt(p.depth) + ' m</span>' : '') +
             (p.beds ? '<span>' + p.beds + ' quartos</span>' : '') +
             '<span>' +
-            money(getMinPrice(p) / p.area) +
+            money(p.area && getMinPrice(p) ? getMinPrice(p) / p.area : null) +
             '/m²</span></div><div class="cardbottom"><span class="offers">' +
             p.offers.length +
             ' ' +
@@ -213,7 +215,7 @@ function render() {
 }
 
 function select(id, fly = true) {
-  const p = all().find((x) => x.id === id);
+  const p = getFiltered().find((x) => x.id === id) || all().find((x) => x.id === id);
   if (!p) return;
   active = id;
   const session = readStorage('session', null);
@@ -243,7 +245,10 @@ function select(id, fly = true) {
         '<strong>' + logoImg + agencyTitle + creciTag + (isMine ? ' · <em style="color:var(--blue);font-style:normal">sua oferta</em>' : '') + '</strong>' +
         (isMine
           ? '<button type="button" class="offer-edit-btn" data-edit-offer="' + p.id + '" data-offer-idx="' + i + '" title="Clique para editar seu preço">' + money(o.price) + ' ' + icon('edit') + '</button>'
-          : '<span class="offer-price">' + money(o.price) + '</span>') +
+          : '<span class="offer-price">' + money(o.price) + ' · ' + esc(o.deal_type||p.deal) + '</span>') +
+        (o.previous_price>o.price && o.price>0 ? '<small class="price-reduction">Antes '+money(o.previous_price)+' · redução de '+Math.round((1-o.price/o.previous_price)*100)+'%</small>' : '') +
+        (o.last_seen_at ? '<small>Atualizado em '+esc(new Date(o.last_seen_at).toLocaleDateString('pt-BR'))+'</small>' : '') +
+        (publicUrl(o.source_url) ? '<a class="secondary" target="_blank" rel="noopener noreferrer" href="'+esc(publicUrl(o.source_url))+'">Ver anúncio na imobiliária</a>' : '') +
         '</div>' +
         (isMine
           ? '<span class="muted">Clique no valor para editar</span>'
@@ -287,10 +292,14 @@ function select(id, fly = true) {
     '</strong></div></div><div class="detailactions"><button type="button" class="secondary" data-fav="' + p.id + '">' +
     icon(fav.has(p.id) ? 'heartFilled' : 'heart') + (fav.has(p.id) ? ' Salvo' : ' Salvar') + '</button><button type="button" class="secondary" data-comp="' + p.id + '">' +
     icon('compare') + (comp.has(p.id) ? ' Comparando' : ' Comparar') + '</button><button type="button" class="secondary" id="shareProp">' + icon('share') + ' Compartilhar</button></div>' +
+    (p.origin==='imported' ? '<p class="muted">'+(!hasLocation(p)?'Localização ainda não disponível': ['street','district','interpolated'].includes(p.location_precision)?'Localização aproximada':'Localização do anúncio')+'</p>' : '') +
+    (p.address ? '<p>'+esc(p.address)+'</p>' : '') +
+    (p.bathrooms!=null ? '<p>'+esc(p.bathrooms)+' banheiros</p>' : '') +
+    (p.parkingSpaces!=null ? '<p>'+esc(p.parkingSpaces)+' vagas</p>' : '') +
     '<h3>Sobre o imóvel</h3><p>' + esc(p.description) + '</p>' +
     '<h3>Compare as ' + p.offers.length + ' ofertas</h3>' +
     offersHtml +
-    (p.offers.length > 1
+    (p.offers.length > 1 && p.offers.every(o=>o.price>0)
       ? '<p class="muted">Diferença entre ofertas: <strong>' + money(p.offers.at(-1).price - getMinPrice(p)) + '</strong></p>'
       : '') +
     (p.is_demo ? '<p class="muted" style="margin-top:14px">Anúncio demonstrativo para visualização da plataforma.</p>' : '') +
@@ -833,7 +842,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     nearbyCenter = null;
     hideDetail();
     // Fly to center of matching properties
-    const matched = getFiltered();
+    const matched = getFiltered().filter(hasLocation);
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
       const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
@@ -846,7 +855,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     nearbyCenter = null;
     hideDetail();
     render();
-    const matched = getFiltered();
+    const matched = getFiltered().filter(hasLocation);
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
       const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
@@ -871,7 +880,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     nearbyCenter = null;
     hideDetail();
     render();
-    const matched = getFiltered();
+    const matched = getFiltered().filter(hasLocation);
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
       const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
