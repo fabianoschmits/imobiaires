@@ -31,10 +31,10 @@ if(!dry&&!args.source&&!args['geocode-only']){
  try{const pid=Number(readFileSync(lock,'utf8'));let alive=true;try{process.kill(pid,0);}catch(e){alive=e.code!=='ESRCH';}if(alive)throw new Error('Já existe uma sincronização completa local em execução');unlinkSync(lock);}catch(e){if(e.code!=='ENOENT')throw e;}
  const fd=openSync(lock,'wx');writeFileSync(fd,String(process.pid));process.on('exit',()=>{try{if(readFileSync(lock,'utf8')===String(process.pid))unlinkSync(lock);}catch{}});
 }
-let leaseLost=false,leaseTimer=null;const leaseOwner=randomUUID();
-if(db){if(!checked(await db.rpc('acquire_import_lease',{p_owner:leaseOwner,p_seconds:300})))throw new Error('Outro worker possui a sincronização; tente novamente depois');
- leaseTimer=setInterval(async()=>{try{if(!checked(await db.rpc('acquire_import_lease',{p_owner:leaseOwner,p_seconds:300})))leaseLost=true;}catch{leaseLost=true;}},60000);leaseTimer.unref();}
-const assertLease=()=>{if(leaseLost)throw new Error('Lease compartilhado perdido; gravações interrompidas');};
+let leaseLost=false,leaseTimer=null,leaseDeadline=0;const leaseOwner=randomUUID();
+if(db){if(!checked(await db.rpc('acquire_import_lease',{p_owner:leaseOwner,p_seconds:300})))throw new Error('Outro worker possui a sincronização; tente novamente depois');leaseDeadline=Date.now()+300000;
+ leaseTimer=setInterval(async()=>{try{if(!checked(await db.rpc('acquire_import_lease',{p_owner:leaseOwner,p_seconds:300})))leaseLost=true;else leaseDeadline=Date.now()+300000;}catch{leaseLost=true;}},60000);leaseTimer.unref();}
+const assertLease=()=>{if(leaseLost||db&&Date.now()>=leaseDeadline)throw new Error('Lease compartilhado perdido; gravações interrompidas');};
 try{
 let sources=dry?configured.filter(s=>s.enabled):checked(await db.from('import_sources').select('*').eq('enabled',true));
 if(args.source)sources=sources.filter(s=>s.id===args.source);
@@ -67,7 +67,7 @@ if(!args['geocode-only'])for(const source of sources){
  };
  try{
   if(db){
-   checked(await db.from('import_runs').update({status:'failed',finished_at:new Date().toISOString(),details:{reason:'worker lease expired'}}).eq('source_id',source.id).eq('status','running').lt('started_at',new Date(Date.now()-6*3600000).toISOString()));
+   checked(await db.from('import_runs').update({status:'failed',finished_at:new Date().toISOString(),details:{reason:'worker lease expired'}}).eq('source_id',source.id).eq('status','running').lt('started_at',new Date(Date.now()-5*60000).toISOString()));
    run=checked(await db.from('import_runs').insert({source_id:source.id}).select('id').single());
    checked(await db.from('import_sources').update({last_attempt_at:new Date().toISOString()}).eq('id',source.id));
    for(let offset=0;;offset+=500){const rows=checked(await db.from('external_listings').select('external_id,normalized_data,property_id,properties(lat,lng,location_precision,location_locked,location_provider)').eq('source_id',source.id).range(offset,offset+499));rows.forEach(row=>previous.set(row.external_id,row));if(rows.length<500)break;}
