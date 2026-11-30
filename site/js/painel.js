@@ -1,11 +1,13 @@
+import { mountBusinessPanel } from './business-panel.js';
+import { businessRpc, getMyAgencies, fetchPublicAgencies } from './supabase.js';
 import { mountSyncAdmin } from './imports-admin.js';
 'use strict';
-import { signIn, signUp, signOut, refreshSession, createAgency, updateAgency, updatePassword, getMyAgency, fetchMyProperties, upsertProperty, uploadPhoto, deleteProperty, upsertOffer, isAdmin, createPropertyWithOffer } from './supabase.js';
+import { signIn, signUp, signOut, refreshSession, updateAgency, updatePassword, getMyAgency, fetchMyProperties, upsertProperty, uploadPhoto, deleteProperty, upsertOffer, isAdmin, createPropertyWithOffer } from './supabase.js';
 import { money, fmt, esc, renderIllustration, formatRefCode } from './catalog.js';
 import { readStorage, writeStorage } from './storage.js';
 import { icon } from './icons.js';
 
-const ADMIN_EMAIL = 'fabiano.schmits@outlook.com';
+let businessPanel = null;
 const MAX_PHOTOS = 10;
 const $ = (s) => document.getElementById(s);
 let session = null;
@@ -42,10 +44,15 @@ function showAuth() {
   $('dashScreen').hidden = true;
 }
 
+function updateBusinessControls(){ $('newPropBtn').hidden=!myAgency||!adminMode&&!['owner','manager','broker'].includes(myAgency.member_role);$('navPerfil').hidden=!myAgency;const link=$('navPublicPage');if(link){link.hidden=!myAgency?.slug;if(myAgency?.slug)link.href='/'+encodeURIComponent(myAgency.slug);}}
+
 async function showDash() {
   $('authScreen').hidden = true;
   $('dashScreen').hidden = false;
   adminMode = await isAdmin(session);
+  businessPanel?.destroy();
+  businessPanel=mountBusinessPanel({session,admin:adminMode,toast,onBack:()=>switchDashTab('anuncios'),onAgencyChange:async id=>{myAgency=(await getMyAgencies(session)).find(a=>a.id===id)||(adminMode?(await fetchPublicAgencies()).find(a=>a.id===id):null);if(myAgency&&adminMode)myAgency.member_role='owner';updateBusinessControls();await renderDash();}});
+  updateBusinessControls();
   if (!readStorage('welcomed', false)) {
     openDialog('welcomeDialog');
   }
@@ -85,6 +92,7 @@ async function showDash() {
 
 function switchDashTab(tab) {
   syncAdmin?.hide();
+  businessPanel?.hide();
   $('anunciosView').hidden = tab !== 'anuncios';
   $('perfilView').hidden = tab !== 'perfil';
   $('senhaView').hidden = tab !== 'senha';
@@ -126,6 +134,35 @@ function fillPerfilForm() {
 
 /* ─── Dashboard ─── */
 let props = [];
+async function openCommercialEdit(p) {
+ const ownOffer=p.offers?.find(o=>o.agency_id===myAgency?.id)||p.offers?.[0];
+ const agencyId=myAgency?.id||ownOffer?.agency_id;
+ if(!agencyId){toast('Selecione a empresa responsável em Imobiliárias.');return;}
+ let dlg=$('commercialEdit');if(dlg)dlg.remove();
+ dlg=document.createElement('dialog');dlg.id='commercialEdit';dlg.className='business-edit';
+ const characteristics=p.metadata?.characteristics||p.characteristics||{};
+ dlg.innerHTML=`<form><h2>Completar anúncio</h2><p>${esc(p.title)}</p><p>Preços e disponibilidade dos importados continuam sob responsabilidade da fonte. Correções em imóveis compartilhados serão enviadas para revisão.</p>
+ ${['address','district','area','beds'].map(k=>`<label>${esc({address:'Endereço completo (rua e número)',district:'Bairro',area:'Área exibida (m²)',beds:'Dormitórios'}[k])}<input name="${k}" value="${esc(p[k]??'')}"></label>`).join('')}
+ <label>Descrição<textarea name="description" maxlength="20000">${esc(p.description||'')}</textarea></label><label>Características adicionais (JSON: bathrooms, parking, suites e demais campos)<textarea name="characteristics" rows="6">${esc(JSON.stringify(characteristics,null,2))}</textarea></label>
+ <label>Fotografias (uma URL HTTPS por linha)<textarea name="photos" rows="4">${esc((p.photos||[]).join('\n'))}</textarea></label><label>Adicionar fotografia<input name="photo_file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+ ${ownOffer?.origin==='manual'?`<label>Preço da oferta<input name="price" type="number" min="1" step="0.01" value="${esc(ownOffer?.price??'')}"></label><label>Link oficial opcional<input name="source_url" type="url" value="${esc(ownOffer?.source_url||'')}"></label>`:''}
+ <div><button type="submit" class="primary">Salvar correções</button><button type="button" class="secondary" data-restore-offer>Restaurar publicação automática</button><button type="button" class="secondary" data-sync-offer>Solicitar sincronização</button><button type="button" class="secondary" data-close-commercial>Fechar</button></div></form>`;
+ document.body.append(dlg);dlg.showModal();
+ dlg.querySelector('[data-close-commercial]').onclick=()=>dlg.close();
+ dlg.querySelector('[data-restore-offer]').onclick=async()=>{try{for(const o of p.offers||[])if(o.agency_id===agencyId)await businessRpc(session,'set_agency_offer_visibility',{p_agency_id:agencyId,p_offer_id:o.id,p_hidden:false});toast('Bloqueio comercial removido; a elegibilidade continua sendo validada.');await renderDash();}catch(e){toast(e.message);}};
+ dlg.querySelector('[data-sync-offer]').onclick=async()=>{try{await businessRpc(session,'request_agency_sync',{p_agency_id:agencyId,p_profiles_only:false});toast('Solicitação enfileirada; aguardando worker.');}catch(e){toast(e.message);}};
+ dlg.querySelector('form').onsubmit=async e=>{e.preventDefault();const button=e.submitter;button.disabled=true;try{
+  const data=Object.fromEntries(new FormData(e.target)),patch={};for(const k of ['address','district','description'])if(data[k]!==String(p[k]||''))patch[k]=data[k];
+  for(const k of ['area','beds'])if(data[k]!==String(p[k]??''))patch[k]=data[k]===''?null:Number(data[k]);
+  const chars=JSON.parse(data.characteristics);if(JSON.stringify(chars)!==JSON.stringify(characteristics))patch.characteristics=chars;
+  const photos=data.photos.split('\n').map(s=>s.trim()).filter(Boolean);const file=data.photo_file;
+  if(file?.size){if(file.size>2*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('Use JPG, PNG ou WebP até 2 MB.');photos.push(await uploadPhoto(session,file,p.id));}
+  if(JSON.stringify(photos)!==JSON.stringify(p.photos||[])){patch.photos=photos;patch.photo_url=photos[0]||null;}
+  const result=await businessRpc(session,'edit_commercial_property',{p_agency_id:agencyId,p_property_id:p.id,p_patch:patch});
+  if(ownOffer?.origin==='manual')await businessRpc(session,'edit_agency_manual_offer',{p_agency_id:agencyId,p_offer_id:ownOffer.id,p_price:Number(data.price),p_source_url:data.source_url||null});
+  dlg.close();toast(result?.status==='pending'?'Correção enviada para revisão administrativa.':'Correções salvas e protegidas.');await renderDash();
+ }catch(err){toast(err.message);}finally{button.disabled=false;}};
+}
 async function renderDash() {
   props = [];
   try {
@@ -149,11 +186,12 @@ async function renderDash() {
       toast('Erro ao carregar imóveis: ' + err.message);
     }
   }
-  const totalOffers = props.reduce((s, p) => s + (p.offers?.length || 0), 0);
+  const allOffers=props.flatMap(p=>p.offers||[]);const totalOffers=allOffers.filter(o=>o.status==='published').length;
 
   $('painelStats').innerHTML = `
     <div class="stat-card"><small>${adminMode ? 'Total do sistema' : 'Imóveis cadastrados'}</small><strong>${props.length}</strong></div>
     <div class="stat-card"><small>Ofertas ativas</small><strong>${totalOffers}</strong></div>
+    ${[['Venda',allOffers.filter(o=>o.deal_type==='Venda'&&o.status==='published').length],['Aluguel',allOffers.filter(o=>o.deal_type==='Aluguel'&&o.status==='published').length],['Importados',props.filter(p=>p.origin==='imported').length],['Manuais',props.filter(p=>p.origin==='manual').length],['Dados a completar',props.filter(p=>!p.area||p.beds==null||!p.address).length],['Localização pendente',props.filter(p=>p.lat==null||p.lng==null||!['manual','exact'].includes(p.location_precision)).length]].map(([label,count])=>`<div class="stat-card"><small>${label}</small><strong>${count}</strong></div>`).join('')}
   `;
   renderPropGrid();
 }
@@ -209,7 +247,7 @@ function renderPropGrid() {
       ? `<img src="${esc(coverUrl)}" alt="Foto do imóvel" onerror="this.style.display='none';this.nextElementSibling&&(this.nextElementSibling.hidden=false)">`
       : renderIllustration({ ...p, photo_url: null, photos: [] });
     // Admin can edit any property; regular agency can only edit their own
-    const canEdit = adminMode || p.created_by === session?.user?.id;
+    const canEdit = adminMode || ['owner','manager','broker'].includes(myAgency?.member_role);
     const agencyLabel = adminMode && offer?.agencies?.name
       ? `<div class="prop-card-agency">${icon('agency')}<span>${esc(offer.agencies.name)}</span></div>` : '';
     return `
@@ -220,12 +258,12 @@ function renderPropGrid() {
         </div>
         <div class="prop-card-body">
           <div class="eyebrow" style="font-size:11px;margin-bottom:2px">Ref. ${esc(formatRefCode(p))}</div>
-          <p class="prop-card-title">${esc(p.title)}</p>
+          <p class="prop-card-title">${esc(p.title)}</p>${p.metadata?.businessReviewReason?`<p class="muted">${esc(p.metadata.businessReviewReason)}</p>`:''}
           <div class="prop-card-loc">${icon('pin')}<span>${esc(p.district)} · Venâncio Aires</span></div>
           ${agencyLabel}
-          <div class="prop-card-price">${money(price)}${p.deal === 'Aluguel' ? '<small style="font-size:12px">/mês</small>' : ''}</div>
+          <div class="prop-card-price">${price>0?money(price):'Preço sob consulta'}${p.deal === 'Aluguel' ? '<small style="font-size:12px">/mês</small>' : ''}</div>
           <div class="prop-card-meta">
-            <span>${fmt(p.area)} m²</span>
+            <span>${p.area>0?fmt(p.area)+' m²':'Área não informada'}</span>
             ${p.front ? `<span>· ${fmt(p.front)} × ${fmt(p.depth)} m</span>` : ''}
             ${p.beds ? `<span>· ${p.beds} quartos</span>` : ''}
             ${price && p.area ? `<span>· ${money(price / p.area)}/m²</span>` : ''}
@@ -233,7 +271,7 @@ function renderPropGrid() {
         </div>
         <div class="prop-card-actions">
           ${canEdit ? `<button type="button" class="secondary" data-edit="${p.id}">${icon('edit')} Editar</button>` : ''}
-          ${canEdit ? `<button type="button" class="secondary" style="color:var(--danger)" data-delete="${p.id}">${icon('trash')} Excluir</button>` : '<span class="muted" style="font-size:12px">Somente leitura</span>'}
+          ${canEdit ? `<button type="button" class="secondary" style="color:var(--danger)" data-delete="${p.id}">${icon('trash')} Ocultar minhas ofertas</button>` : '<span class="muted" style="font-size:12px">Somente leitura</span>'}
         </div>
       </div>`;
   }).join('');
@@ -447,6 +485,7 @@ async function openEditProp(id) {
   const props = await fetchMyProperties(session, myAgency?.id, adminMode);
   const p = props.find(x => x.id === id);
   if (!p) { toast('Imóvel não encontrado ou sem permissão.'); return; }
+  await openCommercialEdit(p);return;
   editingId = id;
   const existingPhotos = Array.isArray(p.photos) && p.photos.length
     ? p.photos
@@ -557,6 +596,7 @@ $('propForm').onsubmit = async (e) => {
         price: priceNum,
       });
       propId = rpcResult?.id;
+      if(f.source_url?.trim()){const own=(await fetchMyProperties(session,myAgency.id,false)).find(p=>p.id===propId)?.offers?.find(o=>o.agency_id===myAgency.id&&o.deal_type===f.deal);if(own)await businessRpc(session,'edit_agency_manual_offer',{p_agency_id:myAgency.id,p_offer_id:own.id,p_price:priceNum,p_source_url:f.source_url.trim()});}
     } else {
       const result = await upsertProperty(session, propPayload);
       propId = editingId || result?.id;
@@ -626,10 +666,11 @@ document.addEventListener('click', async (e) => {
   if (b.id === 'cancelPropBtn') { closeDialog('propDialog'); return; }
   if (b.dataset.edit) { await openEditProp(b.dataset.edit); return; }
   if (b.dataset.delete) {
-    if (!confirm('Excluir este imóvel permanentemente?')) return;
+    if (!myAgency) {toast('Selecione uma empresa em Imobiliárias para gerenciar suas ofertas.');return;}
+    if (!confirm('Ocultar somente as ofertas desta imobiliária?')) return;
     try {
-      await deleteProperty(session, b.dataset.delete);
-      toast('Imóvel excluído.');
+      await deleteProperty(session, b.dataset.delete, myAgency.id);
+      toast('Ofertas da empresa ocultadas.');
       await renderDash();
     } catch (err) { toast('Erro ao excluir: ' + err.message); }
     return;
@@ -703,22 +744,8 @@ $('loginForm').onsubmit = async (e) => {
     // Normalize session format
     if (session?.session?.access_token) session = session.session;
     writeStorage('sb-session', session);
-    adminMode = session.user?.email === ADMIN_EMAIL;
+    adminMode = await isAdmin(session);
     myAgency = await getMyAgency(session);
-    if (!myAgency && !adminMode) {
-      // Try to auto-create agency from user metadata (name saved during signup)
-      const userName = session.user?.user_metadata?.name || session.user?.user_metadata?.full_name || '';
-      if (userName) {
-        try {
-          myAgency = await createAgency(session, { name: userName, owner_name: userName, creci: '', phone: '' });
-          toast('Imobiliária criada automaticamente. Complete seus dados em Editar perfil.');
-        } catch (e) {
-          toast('Conta sem imobiliária vinculada. Acesse Editar perfil para criar.');
-        }
-      } else {
-        toast('Conta sem imobiliária vinculada. Crie uma no cadastro.');
-      }
-    }
     await showDash();
   } catch {
     showError('Não foi possível entrar. Verifique seus dados e tente novamente.');
@@ -734,7 +761,7 @@ $('registerForm').onsubmit = async (e) => {
   const btn = e.target.querySelector('button[type=submit]');
   btn.disabled = true; btn.textContent = 'Criando conta...';
   try {
-    session = await signUp(f.email.trim(), f.password, f.name.trim(), f.phone?.trim());
+    session = await signUp(f.email.trim(), f.password, f.owner_name.trim(), f.phone?.trim());
     // Normalize: Supabase may return { session: {...} } or flat { access_token, ... }
     if (session?.session?.access_token) session = session.session;
     if (!session?.access_token) {
@@ -742,18 +769,7 @@ $('registerForm').onsubmit = async (e) => {
     }
     if (session?.session?.access_token) session = session.session;
     writeStorage('sb-session', session);
-    if (session?.access_token) {
-      try {
-        myAgency = await createAgency(session, {
-          name: f.name.trim(),
-          owner_name: f.owner_name?.trim() || '',
-          creci: f.creci?.trim().toUpperCase() || '',
-          phone: f.phone?.trim() || '',
-        });
-      } catch (agErr) {
-        toast('Conta criada! Erro ao salvar imobiliária: ' + agErr.message);
-      }
-    }
+    myAgency = null;
     await showDash();
   } catch (err) {
     showError('Não foi possível criar a conta: ' + (err.message || 'Verifique os dados.'));
@@ -993,15 +1009,8 @@ setupPhotoUpload();
     } catch { /* keep existing session */ }
 
     if (session?.access_token) {
-      adminMode = session.user?.email?.toLowerCase() === ADMIN_EMAIL;
+      adminMode = await isAdmin(session);
       myAgency = await getMyAgency(session).catch(() => null);
-      // Auto-repair: if account exists but no agency, try to create one from metadata
-      if (!myAgency && !adminMode) {
-        const userName = session.user?.user_metadata?.name || session.user?.user_metadata?.full_name || '';
-        if (userName) {
-          myAgency = await createAgency(session, { name: userName, owner_name: userName, creci: '', phone: '' }).catch(() => null);
-        }
-      }
       // Always show dash if we have a valid token — user might not have agency yet but IS authenticated
       await showDash(); return;
     }

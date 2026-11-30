@@ -43,85 +43,20 @@
     <div class="ag-hero-inner">
       <div id="agLogoWrap"></div>
       <div class="ag-info">
-        <div class="eyebrow">Imobiliária parceira</div>
+        <div class="eyebrow">Imobiliária</div>
         <h1 id="agName"></h1>
-        <div class="ag-meta" id="agMeta"></div>
+        <div class="ag-meta" id="agMeta"></div><p id="agDescription"></p><p id="agStats" class="ag-meta"></p><div id="agContact" class="ag-meta"></div><p id="agProvenance" class="muted"></p><a id="agClaim" href="/painel.html">Esta é sua imobiliária? Gerenciar perfil</a>
       </div>
     </div>
   </section>
 
   <main class="painel-main">
-    <div id="agGrid" class="prop-grid"></div>
+    <form id="agFilters" class="ag-meta"><label>Buscar <input id="agSearch" type="search" placeholder="Título, endereço ou referência"></label><label>Finalidade <select id="agDeal"><option value="">Todas</option><option>Venda</option><option>Aluguel</option></select></label><label>Tipo <select id="agType"><option value="">Todos</option></select></label><label>Bairro <input id="agDistrict" type="search" placeholder="Buscar bairro"></label><label>Até R$ <input id="agMaxPrice" type="number" min="0" step="1000" placeholder="Sem limite"></label></form><p id="agCount" class="muted" role="status"></p><div id="agGrid" class="prop-grid"></div>
     <p id="agEmpty" class="muted" style="text-align:center;padding:48px 0" hidden>
       Nenhum anúncio encontrado para esta imobiliária.
     </p>
-  </main>
+<nav aria-label="Páginas de imóveis"><button id="agPrev" class="secondary" disabled>Anterior</button> <span id="agPage"></span> <button id="agNext" class="secondary" disabled>Próxima</button></nav>  </main>
 
-  <script type="module">
-    import { fetchAgencyBySlug, fetchPropertiesByAgency } from '/js/supabase.js';
-    import { money, fmt, esc, renderIllustration } from '/js/catalog.js';
-    import { icon } from '/js/icons.js';
-
-    const params = new URLSearchParams(location.search);
-    const pathSlug = location.pathname.replace(/^\/+|\/+$/g, '');
-    const slug = params.get('slug') || pathSlug;
-
-    (async () => {
-      if (!slug) { document.getElementById('agEmpty').hidden = false; return; }
-      const agency = await fetchAgencyBySlug(slug).catch(() => null);
-      if (!agency) {
-        document.getElementById('agEmpty').textContent = 'Imobiliária não encontrada.';
-        document.getElementById('agEmpty').hidden = false;
-        return;
-      }
-
-      document.title = `${agency.name} — ImobiAires`;
-      document.getElementById('agHero').hidden = false;
-      document.getElementById('agName').textContent = agency.name;
-
-      const logoWrap = document.getElementById('agLogoWrap');
-      logoWrap.innerHTML = agency.logo_url
-        ? `<img class="ag-logo" src="${esc(agency.logo_url)}" alt="${esc(agency.name)}">`
-        : `<div class="ag-logo">${esc(agency.name.charAt(0).toUpperCase())}</div>`;
-
-      const meta = [];
-      if (agency.creci) meta.push(`<span>${icon('shield')} ${esc(agency.creci)}</span>`);
-      if (agency.phone) meta.push(`<span>${icon('whatsapp')} ${esc(agency.phone)}</span>`);
-      document.getElementById('agMeta').innerHTML = meta.join('');
-
-      const props = await fetchPropertiesByAgency(agency.id).catch(() => []);
-      if (!props.length) {
-        document.getElementById('agEmpty').hidden = false;
-        return;
-      }
-
-      document.getElementById('agGrid').innerHTML = props.map((p) => {
-        const offer = p.offers?.[0];
-        const price = offer?.price || 0;
-        const imgHtml = p.photo_url ? `<img src="${esc(p.photo_url)}" alt="${esc(p.title)}" loading="lazy">` : renderIllustration(p);
-        return `
-          <a class="prop-card ag-card" href="/?imovel=${encodeURIComponent(p.id)}">
-            <div class="prop-card-img">
-              ${imgHtml}
-              <span class="prop-card-tag">${esc(p.type)} · ${esc(p.deal)}</span>
-            </div>
-            <div class="prop-card-body">
-              <p class="prop-card-title">${esc(p.title)}</p>
-              <div class="prop-card-loc">${icon('pin')}<span>${esc(p.district)} · Venâncio Aires</span></div>
-              <div style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:12px;color:var(--muted);font-weight:500">
-                ${agency.logo_url ? `<img src="${esc(agency.logo_url)}" alt="${esc(agency.name)}" style="width:20px;height:20px;border-radius:4px;object-fit:cover;border:1px solid var(--line)">` : ''}
-                <span>${esc(agency.name)}</span>
-                ${agency.creci ? `<span>· ${esc(agency.creci)}</span>` : ''}
-              </div>
-              <div class="prop-card-price">${money(price)}${p.deal === 'Aluguel' ? '<small style="font-size:12px">/mês</small>' : ''}</div>
-              <div class="prop-card-meta">
-                <span>${fmt(p.area)} m²</span>
-                ${p.beds ? `<span>· ${p.beds} quartos</span>` : ''}
-              </div>
-            </div>
-          </a>`;
-      }).join('');
-    })();
-  </script>
+  <script type="module" src="/js/agency-public.js"></script>
 </body>
 </html>

@@ -1,4 +1,3 @@
-import { BASE_PROPERTIES } from './config.js';
 import { icon } from './icons.js';
 
 export const money = (n) =>
@@ -33,9 +32,13 @@ export function fromSupabaseRow(row) {
       price: o.price == null ? null : Number(o.price),
       deal_type: o.deal_type || row.deal,
       source_url: publicUrl(o.source_url),
+      source_reference: o.source_reference || '',
+      whatsapp: o.agencies?.whatsapp || '',
       previous_price: o.previous_price == null ? null : Number(o.previous_price),
       last_seen_at: o.last_seen_at,
       phone: o.agencies?.phone || '',
+      email: o.agencies?.email || '',
+      website_url: publicUrl(o.agencies?.website_url),
       logo_url: o.agencies?.logo_url || '',
       creci: o.agencies?.creci || '',
       slug: o.agencies?.slug || '',
@@ -81,16 +84,7 @@ export function fromSupabaseRow(row) {
   };
 }
 
-export function getAllProperties(mine, extra) {
-  return [...BASE_PROPERTIES, ...mine].map((p) => ({
-    ...p,
-    offers: [...p.offers, ...extra.filter((o) => o.id === p.id)].sort(
-      (a, b) => a.price - b.price
-    ),
-  }));
-}
-
-export const getMinPrice = (p) => p.offers.find(o=>o.price>0)?.price ?? null;
+export const getMinPrice = (p) => p.offers.filter(o=>!p.deal||o.deal_type===p.deal).find(o=>o.price>0)?.price ?? null;
 
 export function formatRefCode(p) {
   if (!p) return '';
@@ -137,8 +131,9 @@ export function filterProperties(properties, { search, mode, fav, type, filters 
     .replace(/[\u0300-\u036f]/g, '');
 
   return properties.map(p=>{
-    const deal=filters.negocio||p.deal;
-    return {...p,deal,offers:(p.allOffers||p.offers).filter(o=>!o.deal_type||o.deal_type===deal)};
+    const offers=(p.allOffers||p.offers).filter(o=>(!filters.negocio||!o.deal_type||o.deal_type===filters.negocio)&&(!filters.agencyId||o.agency_id===filters.agencyId)&&(!filters.minPrice||o.price>0&&o.price>=filters.minPrice)&&(!filters.maxPrice||o.price>0&&o.price<=filters.maxPrice));
+    const deal=filters.negocio||(offers.some(o=>o.deal_type===p.deal)?p.deal:offers[0]?.deal_type)||p.deal;
+    return {...p,deal,offers};
   }).filter((p) => {
     const text = (
       p.title +
