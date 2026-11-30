@@ -46,3 +46,15 @@ test('duplicidades conservadoras rejeitam unidades e características contradit�
 const a={city:'Venâncio Aires',street:'Rua A',streetNumber:'100',propertyType:'Apartamento',complement:'201',totalArea:80,bedrooms:2};
 assert.equal(duplicateEvidence(a,{...a,complement:'202'}),null);assert.equal(duplicateEvidence(a,{...a,bedrooms:3}),null);assert.equal(duplicateEvidence(a,{...a,totalArea:120}),null);assert.equal(duplicateEvidence(a,{...a,complement:null}).evidence.apartmentUnitUnknown,true);
 });
+import { load } from 'cheerio';
+import { structured } from '../adapters/generic.mjs';
+test('BuyAction de venda e RentAction de aluguel são reconhecidos separadamente',()=>{
+ const page=type=>load('<script type="application/ld+json">'+JSON.stringify({'@type':type,object:{'@type':'Place',name:'Apartamento',address:{addressLocality:'Venâncio Aires',addressRegion:'RS'}}})+'</script>');
+ assert.deepEqual(structured(page('BuyAction'),'https://example.com/imovel/1').deals,['Venda']);
+ assert.deepEqual(structured(page('RentAction'),'https://example.com/imovel/2').deals,['Aluguel']);
+});
+import { extract as painelExtract } from '../adapters/painelimobiliario.mjs';
+test('município vem da localização do anúncio, sem capturar o texto em aluguel',()=>{
+ const $=load('<title>Apartamento em aluguel, R$ 1.300,00, Centro em Venâncio Aires | HS Imóveis</title><div class="title-imovel"><h1 class="detimov">Apartamento</h1><p class="mt0">Centro, Venâncio Aires - RS</p></div><p><b>Finalidade</b> › Aluguel</p>');
+ const p=painelExtract($,'https://www.imobiliariahs.com.br/imovel/venancio-aires/apartamentos/HS1680');assert.equal(p.city,'Venâncio Aires');assert.equal(p.state,'RS');assert.deepEqual(p.deals,['Aluguel']);
+});

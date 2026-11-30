@@ -11,8 +11,9 @@ Execução nesta sessão, na branch feat/imobiaires-sync. Sem merge ou produçã
 - [x] Sincronização com idempotência, ausência em três coletas completas, proteção contra quedas e cadastros manuais.
 - [x] Integrar catálogo/mapa e painel existente, revisão de duplicidade/localização e solicitação em fila.
 - [x] Somente testes mínimos solicitados; amostras reais, SQL transacional, sintaxe e navegador.
-- [x] Carga completa em staging, commit, push e preview, conforme credenciais disponíveis.
+- [x] Carga das quatro fontes habilitadas em staging, commit, push e preview.
 
 Riscos a verificar: paginação incompleta nunca desativa; consulta não vira zero; venda/aluguel não compartilham histórico; município desconhecido vai para revisão; coordenadas corrigidas permanecem bloqueadas.
 
-Revisão independente: montagem do painel, reconciliação com anúncios ambíguos e hash após enriquecimento corrigidos. Coleta integral em staging em execução; contagens finais no relatório de entrega. Geocodificação por endereço pendente de chave. Agendamento desabilitado e branch sem merge.
+Revisão independente: montagem do painel, reconciliação com anúncios ambíguos e hash após enriquecimento corrigidos. Coleta finalizada: 1.066 imóveis em staging; Urbaniza parcial por 10 anúncios com município ausente. Contagens e limitações no relatório de entrega. Geocodificação por endereço pendente de chave. Agendamento desabilitado e branch sem merge.
+

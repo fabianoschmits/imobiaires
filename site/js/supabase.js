@@ -44,6 +44,14 @@ async function req(method, path, body, session, extraHeaders = {}) {
   return text ? JSON.parse(text) : null;
 }
 
+async function paginatedProperties(path,session=null){
+  const rows=[];
+  for(let offset=0;;offset+=500){
+    const page=await req('GET',path+'&limit=500&offset='+offset,null,session);
+    rows.push(...page);if(page.length<500)return rows;
+  }
+}
+
 /* ─── Auth ─── */
 export async function signUp(email, password, name, phone) {
   const res = await fetch(SUPABASE_URL + '/auth/v1/signup', {
@@ -171,10 +179,8 @@ export async function fetchAgencyBySlug(slug) {
 
 export async function fetchPropertiesByAgency(agencyId) {
   // PostgREST embedded filter: use the resource-embedding filter syntax
-  return req(
-    'GET',
-    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc`,
-    null,
+  return paginatedProperties(
+    `/rest/v1/properties?status=eq.published&select=*,offers!inner(id,price,deal_type,agency_id,agencies(name,phone,creci,slug,logo_url))&offers.agency_id=eq.${encodeURIComponent(agencyId)}&order=created_at.desc,id.asc`,
     null
   );
 }
@@ -206,11 +212,7 @@ export async function getMyAgency(session) {
 export async function fetchProperties() {
   // Fetch published properties with their offers and agency info
   // Using LEFT JOIN (no !inner) so properties without offers still appear
-  const rows=[];
-  for(let offset=0;;offset+=500){
-    const page=await req('GET','/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc,id.asc&limit=500&offset='+offset,null,null);
-    rows.push(...page);if(page.length<500)return rows;
-  }
+  return paginatedProperties('/rest/v1/properties?status=eq.published&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone,creci,slug,logo_url))&order=created_at.desc,id.asc');
 }
 
 /* ─── Properties (painel) ─── */
@@ -223,18 +225,14 @@ export async function fetchMyProperties(session, agencyId, adminMode = false) {
   if (!session) return [];
   if (adminMode) {
     // Admin: return all properties
-    return req(
-      'GET',
-      '/rest/v1/properties?select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc',
-      null,
+    return paginatedProperties(
+      '/rest/v1/properties?select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc,id.asc',
       session
     );
   }
   // Regular agency: only properties created by this user
-  return req(
-    'GET',
-    `/rest/v1/properties?created_by=eq.${session.user.id}&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc`,
-    null,
+  return paginatedProperties(
+    `/rest/v1/properties?created_by=eq.${session.user.id}&select=*,offers(id,price,deal_type,status,origin,source_url,previous_price,last_seen_at,agency_id,agencies(name,phone))&order=created_at.desc,id.asc`,
     session
   );
 }
@@ -293,10 +291,9 @@ export async function deleteProperty(session, id) {
 export async function upsertOffer(session, { property_id, agency_id, deal_type, price }) {
   await req(
     'POST',
-    '/rest/v1/offers?on_conflict=property_id,agency_id,deal_type',
-    { property_id, agency_id, deal_type, price, status: 'published' },
-    session,
-    { Prefer: 'resolution=merge-duplicates,return=representation' }
+    '/rest/v1/rpc/upsert_manual_offer',
+    { p_property_id:property_id, p_agency_id:agency_id, p_deal_type:deal_type, p_price:price },
+    session
   );
 }
 

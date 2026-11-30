@@ -3,7 +3,7 @@ export function structured($,url){
  const nodes=[];function visit(v){if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object'){nodes.push(v);if(v['@graph'])visit(v['@graph']);}}
  $('script[type="application/ld+json"]').each((i,e)=>{try{visit(JSON.parse($(e).text()))}catch{}});
  const listing=nodes.find(x=>x['@type']==='RealEstateListing');
- const action=nodes.find(x=>['SellAction','RentAction'].includes(x['@type']));
+ const action=nodes.find(x=>['SellAction','BuyAction','RentAction'].includes(x['@type']));
  if(!listing&&!action)return null;
  const offers=listing?.offers?(Array.isArray(listing.offers)?listing.offers:[listing.offers]):action?[action]:[];
  const entity=listing?.about||offers[0]?.itemOffered||action?.object||listing?.mainEntity||{};

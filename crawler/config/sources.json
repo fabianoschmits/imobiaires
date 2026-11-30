@@ -62,9 +62,6 @@
     "configuration": {
       "verifiedAt": "2026-11-30",
       "publish": false,
-      "startUrls": [
-        "https://www.imobiliariahs.com.br/api/get-immobiles?cidade="
-      ],
       "detailPattern": "/imovel/",
       "catalogPattern": null,
       "allowedHosts": [
@@ -75,7 +72,29 @@
         "www.imobiliariahs.com.br"
       ],
       "note": "Somente capa pública; galeria que solicita cadastro não é contornada.",
-      "commercialPhone": "(51) 99671-0187"
+      "commercialPhone": "(51) 99671-0187",
+      "startRequests": [
+        {
+          "url": "https://www.imobiliariahs.com.br/api/post-immobiles",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          "payload": "{\"finalidade\":\"Venda\",\"cidade\":\"\",\"bairro\":[],\"tipo\":[],\"pageNow\":1}",
+          "uniqueKey": "hs:Venda:1"
+        },
+        {
+          "url": "https://www.imobiliariahs.com.br/api/post-immobiles",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          "payload": "{\"finalidade\":\"Aluguel\",\"cidade\":\"\",\"bairro\":[],\"tipo\":[],\"pageNow\":1}",
+          "uniqueKey": "hs:Aluguel:1"
+        }
+      ]
     }
   },
   {

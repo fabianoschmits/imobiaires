@@ -21,7 +21,7 @@ export function mountSyncAdmin({session,isAdmin,onBack}){
    sources=ss;agencies=aa;
    const labels={sources:'Fontes habilitadas',properties:'Imóveis importados',sale:'Ofertas de venda',rent:'Ofertas de aluguel',exact:'Coordenadas exatas',interpolated:'Interpoladas',approximate:'Aproximadas',unknown:'Sem localização',duplicates:'Possíveis duplicidades',errors:'Fontes com erros',new:'Novos na última execução',updated:'Atualizados na última execução'};
    view.innerHTML=`<div class="painel-top"><h2>Importações automáticas</h2><button class="secondary" id="syncRefresh">Atualizar</button></div>
-    <p id="syncMessage" role="status">A fila será processada quando o worker executar. A carga inicial fica em revisão até publicar cada fonte.</p>
+    <p id="syncMessage" role="status">A fila será processada quando o worker executar. A carga inicial fica em revisão. Publicar a fonte torna os anúncios visíveis no site público ligado a este banco.</p>
     <div class="painel-stats">${Object.entries(labels).map(([key,label])=>`<div class="stat-card"><small>${label}</small><strong>${esc(stats[key]??0)}</strong></div>`).join('')}</div>
     <p>Última sincronização: ${stats.lastSync?esc(new Date(stats.lastSync).toLocaleString('pt-BR')):'Ainda não concluída'}</p>
     <div class="sync-actions"><button class="primary" data-sync="">Sincronizar agora</button><button class="secondary" id="syncGeocode">Processar geocodificação</button><button class="secondary" id="syncNew">Cadastrar fonte</button></div>
@@ -40,7 +40,7 @@ export function mountSyncAdmin({session,isAdmin,onBack}){
     if(b.hasAttribute('data-sync'))run(async()=>{await api('POST','import_requests',{source_id:b.dataset.sync||null,kind:'sync'});message('Solicitação na fila. O processamento começa quando o worker executar.');});
     if(b.id==='syncGeocode')run(async()=>{await api('POST','import_requests',{kind:'geocode'});message('Geocodificação solicitada; aguardando worker e chave do provedor.');});
     if(b.id==='syncNew'||b.dataset.sourceEdit)editSource(sources.find(s=>s.id===b.dataset.sourceEdit));
-    if(b.dataset.publish)run(async()=>{if(!confirm('Publicar os anúncios revisados desta fonte na listagem pública?'))return;await api('POST','rpc/publish_import_source',{p_source_id:b.dataset.publish});await load();message('Carga publicada.');});
+    if(b.dataset.publish)run(async()=>{if(!confirm('Publicar os anúncios revisados desta fonte na base compartilhada com o site público?'))return;await api('POST','rpc/publish_import_source',{p_source_id:b.dataset.publish});await load();message('Carga publicada.');});
     if(b.dataset.location)locationEditor(locations.find(p=>p.id===b.dataset.location));
     if(b.dataset.retryGeo)run(async()=>{await api('POST','rpc/review_import_location',{p_property_id:b.dataset.retryGeo,p_retry:true});message('Endereço enviado novamente à fila de geocodificação.');});
     if(b.dataset.duplicate)run(()=>duplicateEditor(candidates.find(c=>c.id===b.dataset.duplicate)));

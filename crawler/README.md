@@ -14,7 +14,7 @@ npm test
 npm run sync -- --dry-run --limit 3
 ```
 
-Aplicar migrations 007 a 011 em ordem. Elas preservam `create_property_with_offer`, RLS e registros manuais, acrescentam staging e permitem coordenadas/área/preço desconhecidos. O conflito de ofertas manuais passa a ser `(property_id, agency_id, deal_type)`; o frontend desta branch já utiliza essa chave.
+Aplicar migrations 007 a 012 em ordem. Elas preservam `create_property_with_offer`, RLS e registros manuais, acrescentam staging e permitem coordenadas/área/preço desconhecidos. O frontend novo usa uma RPC própria para ofertas manuais. Uma constraint temporária preserva o frontend da master. Após aprovação e deploy do frontend, executar `supabase/release/enable_multi_deal_after_frontend_approval.sql` para liberar duas modalidades na mesma combinação imóvel/imobiliária. Esse script NÃO foi executado; até lá, anúncios com ambas as modalidades são rejeitados atomicamente e ficam registrados como falha, sem sobrescrever dados.
 
 `--seed-sources` cria somente registros comerciais, sem usuários; reaproveita slugs e preserva configurações existentes. Fontes em `config/sources.json` são apenas a configuração inicial. Após cadastradas, o banco é a autoridade para habilitação, frequência e adaptador.
 
