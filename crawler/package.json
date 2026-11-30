@@ -1,0 +1,22 @@
+{
+  "name": "imobiaires-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.17.0"
+  },
+  "scripts": {
+    "sync": "node --env-file-if-exists=.env index.mjs",
+    "geocode": "node --env-file-if-exists=.env index.mjs --geocode-only",
+    "discover": "node --env-file-if-exists=.env index.mjs --discover",
+    "test": "node --test tests/smoke.test.mjs tests/admin-review.test.mjs tests/extraction.test.mjs"
+  },
+  "dependencies": {
+    "@crawlee/cheerio": "3.18.2",
+    "@supabase/supabase-js": "2.119.2",
+    "cheerio": "1.2.0",
+    "fast-xml-parser": "5.12.1",
+    "robots-parser": "3.1.2"
+  }
+}

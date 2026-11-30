@@ -1,3 +1,4 @@
+import { locationLabel, missingInformation, factsSections } from './import-facts.mjs';
 import { readStorage, writeStorage, readFavorites, writeFavorites } from './storage.js';
 import {
   money,
@@ -9,9 +10,11 @@ import {
   renderIllustration,
   fromSupabaseRow,
   formatRefCode,
+  hasLocation,
+  publicUrl,
 } from './catalog.js';
 import { createMapController } from './map.js';
-import { fetchProperties } from './supabase.js';
+import { fetchProperties, fetchPublicPriceHistory } from './supabase.js';
 import { icon } from './icons.js';
 
 const $ = (s) => document.getElementById(s);
@@ -41,7 +44,7 @@ let nearbyCenter = null;
  */
 const all = () => {
   if (supabaseProps) {
-    return supabaseProps.filter((p) => p.offers.length > 0 && p.offers[0].price > 0);
+    return supabaseProps.filter((p) => p.offers.length > 0);
   }
   // Before Supabase resolves, return empty to avoid showing stale/fake data
   return [];
@@ -187,13 +190,13 @@ function render() {
             '<span>' +
             esc(p.district) +
             ' · Venâncio Aires</span></div><div class="facts"><span>' +
-            fmt(p.area) +
-            ' m²</span>' +
-            (p.front ? '<span>' + fmt(p.front) + ' × ' + fmt(p.depth) + ' m</span>' : '') +
+            (p.area==null?'Metragem não informada':fmt(p.area)+' m²') +
+            '</span>' +
+            (p.front!=null&&p.depth!=null ? '<span>' + fmt(p.front) + ' × ' + fmt(p.depth) + ' m</span>' : '') +
             (p.beds ? '<span>' + p.beds + ' quartos</span>' : '') +
             '<span>' +
-            money(getMinPrice(p) / p.area) +
-            '/m²</span></div><div class="cardbottom"><span class="offers">' +
+            (p.area && getMinPrice(p) ? money(getMinPrice(p) / p.area)+'/m²' : '') +
+            '</span></div><div class="cardbottom"><span class="offers">' +
             p.offers.length +
             ' ' +
             (p.offers.length === 1 ? 'oferta' : 'ofertas') +
@@ -213,7 +216,7 @@ function render() {
 }
 
 function select(id, fly = true) {
-  const p = all().find((x) => x.id === id);
+  const p = getFiltered().find((x) => x.id === id) || all().find((x) => x.id === id);
   if (!p) return;
   active = id;
   const session = readStorage('session', null);
@@ -243,7 +246,10 @@ function select(id, fly = true) {
         '<strong>' + logoImg + agencyTitle + creciTag + (isMine ? ' · <em style="color:var(--blue);font-style:normal">sua oferta</em>' : '') + '</strong>' +
         (isMine
           ? '<button type="button" class="offer-edit-btn" data-edit-offer="' + p.id + '" data-offer-idx="' + i + '" title="Clique para editar seu preço">' + money(o.price) + ' ' + icon('edit') + '</button>'
-          : '<span class="offer-price">' + money(o.price) + '</span>') +
+          : '<span class="offer-price">' + money(o.price) + ' · ' + esc(o.deal_type||p.deal) + '</span>') +
+        (o.previous_price>o.price && o.price>0 ? '<small class="price-reduction">Antes '+money(o.previous_price)+' · redução de '+Math.round((1-o.price/o.previous_price)*100)+'%</small>' : '') +
+        (o.last_seen_at ? '<small>Atualizado em '+esc(new Date(o.last_seen_at).toLocaleDateString('pt-BR'))+'</small>' : '') +
+        (publicUrl(o.source_url) ? '<a class="secondary" target="_blank" rel="noopener noreferrer" href="'+esc(publicUrl(o.source_url))+'">Ver anúncio na imobiliária</a>' : '') +
         '</div>' +
         (isMine
           ? '<span class="muted">Clique no valor para editar</span>'
@@ -280,22 +286,34 @@ function select(id, fly = true) {
     esc(p.district) + ' · Venâncio Aires, RS</span></div><div style="margin-top:12px" class="muted">' +
     (p.offers.length > 1 ? 'A partir de' : 'Preço anunciado') +
     '</div><div class="price detailprice">' + money(getMinPrice(p)) + (p.deal === 'Aluguel' ? '<small>/mês</small>' : '') +
-    '</div><div class="statstrip"><div><small>Área</small><strong>' + fmt(p.area) + ' m²</strong></div><div><small>Valor por m²</small><strong>' +
+    '</div><div class="statstrip"><div><small>Área</small><strong>' + (p.area==null?'Não informado':fmt(p.area)+' m²') + '</strong></div><div><small>Valor por m²</small><strong>' +
     money(getMinPrice(p) / p.area) + '</strong></div><div><small>' +
     (p.front ? 'Dimensões' : 'Ofertas') + '</small><strong>' +
     (p.front ? fmt(p.front) + ' × ' + fmt(p.depth) + ' m' : p.offers.length) +
     '</strong></div></div><div class="detailactions"><button type="button" class="secondary" data-fav="' + p.id + '">' +
     icon(fav.has(p.id) ? 'heartFilled' : 'heart') + (fav.has(p.id) ? ' Salvo' : ' Salvar') + '</button><button type="button" class="secondary" data-comp="' + p.id + '">' +
     icon('compare') + (comp.has(p.id) ? ' Comparando' : ' Comparar') + '</button><button type="button" class="secondary" id="shareProp">' + icon('share') + ' Compartilhar</button></div>' +
-    '<h3>Sobre o imóvel</h3><p>' + esc(p.description) + '</p>' +
+    (p.origin==='imported' ? '<p class="muted">'+esc(locationLabel(p))+'</p>' : '') +
+    (p.address ? '<p>'+esc(p.address)+'</p>' : '') +
+        factsSections(p).map(([heading,rows])=>'<h3>'+esc(heading)+'</h3><dl class="property-facts">'+rows.map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value===true?'Sim':value===false?'Não':value)+'</dd></div>').join('')+'</dl>').join('') +
+    (p.description ? '<h3>Sobre o imóvel</h3><p>'+esc(p.description)+'</p>' : '') +
+    (missingInformation(p).length ? '<section class="property-missing"><h3>Informações a confirmar</h3><ul>'+missingInformation(p).map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul><p>Confirme essas informações diretamente com a imobiliária responsável antes de negociar.</p></section>' : '') +
     '<h3>Compare as ' + p.offers.length + ' ofertas</h3>' +
     offersHtml +
-    (p.offers.length > 1
+    '<div id="publicPriceHistory"></div>' +
+    (p.offers.length > 1 && p.offers.every(o=>o.price>0)
       ? '<p class="muted">Diferença entre ofertas: <strong>' + money(p.offers.at(-1).price - getMinPrice(p)) + '</strong></p>'
       : '') +
     (p.is_demo ? '<p class="muted" style="margin-top:14px">Anúncio demonstrativo para visualização da plataforma.</p>' : '') +
     '</div>';
 
+  if(p.origin==='imported')fetchPublicPriceHistory(p.id).then(history=>{
+    if(active!==p.id)return;
+    const offers=new Map(p.offers.map(o=>[String(o.id),o]));
+    const rows=(history||[]).filter(h=>offers.has(String(h.offer_id))&&h.old_price>0&&h.new_price>0&&h.old_price!==h.new_price&&h.deal_type===(offers.get(String(h.offer_id)).deal_type||p.deal));
+    const el=$('publicPriceHistory');if(!el||!rows.length)return;
+    el.innerHTML='<h3>Histórico de preços</h3>'+rows.map(h=>'<p>'+esc(offers.get(String(h.offer_id)).agency)+' · '+esc(h.deal_type)+' · '+esc(new Date(h.recorded_at).toLocaleDateString('pt-BR'))+'<br>De '+money(h.old_price)+' por '+money(h.new_price)+(h.new_price<h.old_price?' · redução de '+Math.round((1-h.new_price/h.old_price)*100)+'%':'')+'</p>').join('');
+  }).catch(()=>{});
   if (photos.length > 1) {
     const updateSlide = () => {
       const img = $('heroSlideImg');
@@ -384,10 +402,10 @@ function compare() {
     ['Tipo', (p) => p.type],
     ['Negociação', (p) => p.deal],
     ['Bairro', (p) => p.district],
-    ['Área', (p) => fmt(p.area) + ' m²'],
+    ['Área', (p) => p.area==null?'Não informado':fmt(p.area)+' m²'],
     ['Preço por m²', (p) => money(getMinPrice(p) / p.area)],
     ['Dimensões', (p) => (p.front ? fmt(p.front) + ' × ' + fmt(p.depth) + ' m' : 'Não informado')],
-    ['Quartos', (p) => p.beds || '—'],
+    ['Quartos', (p) => p.beds ?? 'Não informado'],
     ['Ofertas', (p) => p.offers.length],
     ['Menor oferta', (p) => p.offers[0].agency],
   ];
@@ -644,12 +662,13 @@ function formatPriceComma(val) {
 $('filterForm').onsubmit = (e) => {
   e.preventDefault();
   const f = {};
-  ['minPrice', 'maxPrice', 'minArea', 'maxArea'].forEach(
+  ['minPrice', 'maxPrice', 'minArea', 'maxArea', 'minBeds', 'minBathrooms', 'minParking'].forEach(
     (k) => (f[k] = Number(String($(k).value || '').replace(/\D/g, '')) || 0)
   );
   f.bairro = $('bairro').value;
   f.negocio = $('negocio').value;
   f.multiOffer = $('multiOffer').checked;
+  f.feature = $('feature').value;
   if ((f.maxPrice && f.minPrice > f.maxPrice) || (f.maxArea && f.minArea > f.maxArea)) {
     toast('O valor mínimo não pode superar o máximo');
     return;
@@ -833,7 +852,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     nearbyCenter = null;
     hideDetail();
     // Fly to center of matching properties
-    const matched = getFiltered();
+    const matched = getFiltered().filter(hasLocation);
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
       const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
@@ -846,7 +865,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     nearbyCenter = null;
     hideDetail();
     render();
-    const matched = getFiltered();
+    const matched = getFiltered().filter(hasLocation);
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
       const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;
@@ -871,7 +890,7 @@ $('searchSuggest').addEventListener('click', (e) => {
     nearbyCenter = null;
     hideDetail();
     render();
-    const matched = getFiltered();
+    const matched = getFiltered().filter(hasLocation);
     if (matched.length) {
       const avgLat = matched.reduce((s, p) => s + p.lat, 0) / matched.length;
       const avgLng = matched.reduce((s, p) => s + p.lng, 0) / matched.length;

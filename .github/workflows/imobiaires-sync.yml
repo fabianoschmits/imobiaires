@@ -1,0 +1,80 @@
+name: ImobiAires Sync
+on:
+  schedule:
+    - cron: '0 3,9,15,21 * * *'
+  workflow_dispatch:
+    inputs:
+      source:
+        description: 'Fonte (vazio = todas habilitadas)'
+        type: string
+      dry_run:
+        description: 'Não gravar no banco'
+        type: boolean
+        default: true
+      limit:
+        description: 'Limite de anúncios por fonte (vazio = configuração)'
+        type: string
+      geocode_only:
+        description: 'Somente geocodificação pendente'
+        type: boolean
+        default: false
+      resume:
+        description: 'Retomar lote anterior (sempre parcial para desativação)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: imobiaires-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: github.event_name == 'workflow_dispatch' || vars.IMPORT_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(vars.SYNC_TIMEOUT_MINUTES || '150') }}
+    defaults:
+      run:
+        working-directory: crawler
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      GEOCODING_API_KEY: ${{ secrets.GEOCODING_API_KEY }}
+      GEOCODING_PROVIDER: ${{ vars.GEOCODING_PROVIDER || 'geoapify' }}
+      GEOCODING_MAX_REQUESTS_PER_RUN: ${{ vars.GEOCODING_MAX_REQUESTS_PER_RUN || '50' }}
+      PHOTO_MODE: ${{ vars.PHOTO_MODE || 'remote' }}
+      CRAWLER_CONCURRENCY: ${{ vars.CRAWLER_CONCURRENCY || '2' }}
+      CRAWLER_MAX_PAGES: ${{ vars.CRAWLER_MAX_PAGES || '5000' }}
+      CRAWLER_MAX_SECONDS: ${{ vars.CRAWLER_MAX_SECONDS || '1800' }}
+      IMPORT_ENABLED: ${{ vars.IMPORT_ENABLED || 'false' }}
+      IMPORT_PUBLISH: ${{ vars.IMPORT_PUBLISH || 'false' }}
+      INPUT_SOURCE: ${{ inputs.source }}
+      INPUT_LIMIT: ${{ inputs.limit }}
+      INPUT_DRY: ${{ inputs.dry_run }}
+      INPUT_GEOCODE: ${{ inputs.geocode_only }}
+      INPUT_RESUME: ${{ inputs.resume }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: crawler/package-lock.json
+      - run: npm ci --omit=dev
+      - name: Sincronizar fontes
+        shell: bash
+        run: |
+          args=()
+          if [[ -n "$INPUT_SOURCE" ]]; then args+=(--source "$INPUT_SOURCE"); fi
+          if [[ -n "$INPUT_LIMIT" ]]; then args+=(--limit "$INPUT_LIMIT"); fi
+          if [[ "$INPUT_DRY" == "true" ]]; then args+=(--dry-run); fi
+          if [[ "$INPUT_GEOCODE" == "true" ]]; then args+=(--geocode-only); fi
+          if [[ "$INPUT_RESUME" == "true" ]]; then args+=(--resume); fi
+          npm run sync -- "${args[@]}"
+      - name: Resumo da execução
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: imobiaires-sync-summary
+          path: crawler/.local/last-report.json
+          include-hidden-files: true
+          retention-days: 7

@@ -1,0 +1,9 @@
+crawler/
+supabase/
+tests/
+docs/
+ImobiAires/
+.github/
+.env*
+*.zip
+PROMPT_ANTIGRAVITY.txt

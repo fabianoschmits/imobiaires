@@ -1,5 +1,6 @@
 import { CENTER, MAP_PROVIDERS } from './config.js';
-import { esc, getShortLabel } from './catalog.js';
+import { locationLabel } from './import-facts.mjs';
+import { esc, getShortLabel, hasLocation } from './catalog.js';
 
 export function createMapController({ onRender, onSelect, onMapError, onMapClick }) {
   let map = null;
@@ -31,6 +32,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     });
 
     satLayer.addTo(map);
+    map.attributionControl.addAttribution('Geocodificação: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a>');
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
     group = L.layerGroup().addTo(map);
@@ -92,8 +94,23 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   function renderMarkers(properties, activeId) {
     if (!map || drawing) return;
     group.clearLayers();
+    const regions=new Map();
+    for(const p of properties){
+      if(p.origin==='imported'&&p.location_precision==='district'&&hasLocation(p)){
+        const key=(p.district||'Localidade')+'|'+p.lat.toFixed(4)+'|'+p.lng.toFixed(4);
+        if(!regions.has(key))regions.set(key,[]);regions.get(key).push(p);
+      }
+    }
+    for(const rows of regions.values()){
+      const p=rows[0],label=(p.district||'Localidade')+' — '+rows.length+' imóveis com localização aproximada';
+      const marker=L.marker([p.lat,p.lng],{icon:L.divIcon({className:'t360-marker',html:'<span class="pin regional">'+esc(p.district||'Região')+' · '+rows.length+'</span>',iconSize:[160,38],iconAnchor:[80,19]}),title:label}).addTo(group);
+      const content=document.createElement('div'),title=document.createElement('strong');title.textContent=label;content.append(title);
+      for(const row of rows){const button=document.createElement('button');button.type='button';button.textContent=row.title;button.style.cssText='display:block;margin-top:6px';button.onclick=()=>onSelect(row.id,false);content.append(button);}
+      marker.bindPopup(content,{maxHeight:260});
+    }
     properties.forEach((p) => {
-      if (p.points.length >= 3 && map.getZoom() >= 16) {
+      if (!hasLocation(p)||p.origin==='imported'&&p.location_precision==='district') return;
+      if (p.origin !== 'imported' && p.points.length >= 3 && map.getZoom() >= 16) {
         L.polygon(p.points, {
           color: '#63ebad',
           fillColor: '#36b98b',
@@ -108,7 +125,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
         className: 't360-marker',
         html:
           '<span class="pin ' +
-          (activeId === p.id ? 'active' : '') +
+          (activeId === p.id ? 'active ' : '') + (['street','district','interpolated'].includes(p.location_precision) ? 'approximate precision-'+p.location_precision : '') +
           '">' +
           getPinIcon(p) +
           '<span class="pin-price">' +
@@ -120,7 +137,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
       });
       L.marker([p.lat, p.lng], {
         icon,
-        title: p.title,
+        title: p.title + ' — '+locationLabel(p),
         keyboard: true,
         zIndexOffset: activeId === p.id ? 1000 : 0,
       })
@@ -130,7 +147,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   }
 
   function flyTo(lat, lng) {
-    if (map) map.flyTo([lat, lng], Math.max(map.getZoom(), 18), { duration: 0.55 });
+    if (map && hasLocation({lat,lng})) map.flyTo([lat, lng], Math.max(map.getZoom(), 18), { duration: 0.55 });
   }
 
   /** Fly to a geocoded address and place a temporary pulsing marker */
@@ -158,6 +175,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
 
   function fitAll(properties) {
     if (!map) return;
+    properties = properties.filter(hasLocation);
     if (properties.length) {
       map.fitBounds(
         properties.map((x) => [x.lat, x.lng]),

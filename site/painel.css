@@ -766,3 +766,5 @@
   .auth-card { padding: 24px 18px; }
   .auth-card input { font-size: 16px; }
 }
+
+.sync-table{overflow-x:auto;margin:16px 0}.sync-table table{border-collapse:collapse;width:100%;font-size:13px}.sync-table td,.sync-table th{padding:10px;text-align:left;max-width:320px;overflow-wrap:anywhere;border-bottom:1px solid #ddd}.sync-table small{display:block}.sync-table button,.sync-actions button{margin:3px}.sync-compare{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}#importsView textarea{width:100%;font:13px monospace}#importsView .painel-stats{flex-wrap:wrap}#importsView .stat-card{min-width:130px}

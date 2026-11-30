@@ -1,0 +1,405 @@
+[
+  {
+    "id": "imobiliaria-venancio",
+    "name": "Imobiliária Venâncio",
+    "website_url": "https://imobiliariavenancio.com.br/",
+    "adapter_type": "tecimob",
+    "platform": "Tecimob",
+    "enabled": true,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": true,
+      "rejectedCoordinates": [
+        {
+          "lat": -29.6245229,
+          "lng": -52.1938854
+        }
+      ],
+      "startUrls": [
+        "https://imobiliariavenancio.com.br/sitemap.xml"
+      ],
+      "detailPattern": "/imovel/[^/]+/\\d+",
+      "catalogPattern": "sitemap.*\\.xml",
+      "allowedHosts": [
+        "imobiliariavenancio.com.br"
+      ],
+      "photoHosts": [
+        "imagens.tecimob.com.br"
+      ],
+      "note": null,
+      "commercialPhone": "(51) 99779-7670"
+    }
+  },
+  {
+    "id": "urbaniza",
+    "name": "Urbaniza Imóveis",
+    "website_url": "https://www.urbanizaimoveisrs.com.br/",
+    "adapter_type": "imobibrasil",
+    "platform": "ImobiBrasil",
+    "enabled": true,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": true,
+      "startUrls": [
+        "https://www.urbanizaimoveisrs.com.br/imovel/?finalidade=venda",
+        "https://www.urbanizaimoveisrs.com.br/imovel/?finalidade=locacao"
+      ],
+      "detailPattern": "/imovel/\\d+/",
+      "catalogPattern": "/imovel/(?:venda/|locacao/)?\\?",
+      "allowedHosts": [
+        "www.urbanizaimoveisrs.com.br"
+      ],
+      "photoHosts": [
+        "imgs2.cdn-imobibrasil.com.br",
+        "cdn-img-src.imobibrasil.app.br",
+        "imgs.cdn-imobibrasil.com.br"
+      ],
+      "note": null,
+      "commercialPhone": "(51) 99986-0655"
+    }
+  },
+  {
+    "id": "hs",
+    "name": "HS Imóveis",
+    "website_url": "https://www.imobiliariahs.com.br/",
+    "adapter_type": "painelimobiliario",
+    "platform": "Painel Imobiliário",
+    "enabled": true,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": true,
+      "detailPattern": "/imovel/",
+      "catalogPattern": null,
+      "allowedHosts": [
+        "www.imobiliariahs.com.br"
+      ],
+      "photoHosts": [
+        "pibr.nyc3.cdn.digitaloceanspaces.com",
+        "www.imobiliariahs.com.br"
+      ],
+      "note": "Somente capa pública; galeria que solicita cadastro não é contornada.",
+      "commercialPhone": "(51) 99671-0187",
+      "startRequests": [
+        {
+          "url": "https://www.imobiliariahs.com.br/api/post-immobiles",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          "payload": "{\"finalidade\":\"Venda\",\"cidade\":\"\",\"bairro\":[],\"tipo\":[],\"pageNow\":1}",
+          "uniqueKey": "hs:Venda:1"
+        },
+        {
+          "url": "https://www.imobiliariahs.com.br/api/post-immobiles",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          "payload": "{\"finalidade\":\"Aluguel\",\"cidade\":\"\",\"bairro\":[],\"tipo\":[],\"pageNow\":1}",
+          "uniqueKey": "hs:Aluguel:1"
+        }
+      ]
+    }
+  },
+  {
+    "id": "weber",
+    "name": "Weber Imóveis",
+    "website_url": "https://www.weberimoveisva.com.br/",
+    "adapter_type": "sisduplex",
+    "platform": "SisDuplex",
+    "enabled": true,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": true,
+      "startUrls": [
+        "https://www.weberimoveisva.com.br/imoveis/venda/",
+        "https://www.weberimoveisva.com.br/imoveis/aluguel/"
+      ],
+      "detailPattern": "/imovel/(venda|aluguel)/.+/\\d+/",
+      "catalogPattern": "/imoveis/(venda/|aluguel/|listaimoveis\\.php\\?pagina=)",
+      "allowedHosts": [
+        "www.weberimoveisva.com.br"
+      ],
+      "photoHosts": [
+        "www.weberimoveisva.com.br"
+      ],
+      "note": null,
+      "commercialPhone": "(51) 3741-2093"
+    }
+  },
+  {
+    "id": "idear",
+    "name": "Idear Imóveis",
+    "website_url": "https://idearimoveis.com.br/",
+    "adapter_type": "widesys",
+    "platform": "Widesys",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://idearimoveis.com.br/imoveis-venda",
+        "https://idearimoveis.com.br/imoveis-locacao"
+      ],
+      "detailPattern": "/imoveis-(venda|locacao)/\\d+",
+      "catalogPattern": "/imoveis-(venda|locacao)(?:\\?|$)",
+      "allowedHosts": [
+        "idearimoveis.com.br"
+      ],
+      "photoHosts": [
+        "storage.widesys.com.br"
+      ],
+      "note": "JSON-LD validado em amostra. Robots bloqueia User-agent *. Solicitar liberação para ImobiAiresSync ou feed autorizado."
+    }
+  },
+  {
+    "id": "velton",
+    "name": "Velton Imóveis",
+    "website_url": "https://www.veltonimoveis.com.br/site/",
+    "adapter_type": "houzez",
+    "platform": "WordPress/Houzez",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://www.veltonimoveis.com.br/site/"
+      ],
+      "detailPattern": "/site/imovel/",
+      "catalogPattern": "/site/(?:page/\\d+/|status/(?:venda|aluguel)/)",
+      "allowedHosts": [
+        "www.veltonimoveis.com.br"
+      ],
+      "photoHosts": [
+        "www.veltonimoveis.com.br"
+      ],
+      "note": "Amostra de anúncio omite município e UF; validar localidade por anúncio antes de habilitar."
+    }
+  },
+  {
+    "id": "storch",
+    "name": "Storch Imóveis",
+    "website_url": "https://www.storchimoveis.com.br/",
+    "adapter_type": "sisduplex",
+    "platform": "SisDuplex",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://www.storchimoveis.com.br/imoveis/venda/"
+      ],
+      "detailPattern": "/imovel/(venda|aluguel)/.+/\\d+/",
+      "catalogPattern": "/imoveis/(venda/|aluguel/|listaimoveis\\.php\\?pagina=)",
+      "allowedHosts": [
+        "www.storchimoveis.com.br"
+      ],
+      "photoHosts": [
+        "www.storchimoveis.com.br"
+      ],
+      "note": "Site oficial encontrado; aguarda amostra real do adaptador."
+    }
+  },
+  {
+    "id": "kappel",
+    "name": "Kappel Imóveis",
+    "website_url": "https://www.kappelimoveis.com.br/select-unidade",
+    "adapter_type": "generic",
+    "platform": "A verificar",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [],
+      "detailPattern": null,
+      "catalogPattern": null,
+      "allowedHosts": [
+        "www.kappelimoveis.com.br"
+      ],
+      "photoHosts": [
+        "www.kappelimoveis.com.br"
+      ],
+      "note": "Selecionar unidade Venâncio Aires e validar adaptador."
+    }
+  },
+  {
+    "id": "schuster",
+    "name": "Schuster Imóveis",
+    "website_url": "https://www.schusterimoveis.com/",
+    "adapter_type": "generic",
+    "platform": "Próprio",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [],
+      "detailPattern": null,
+      "catalogPattern": null,
+      "allowedHosts": [
+        "www.schusterimoveis.com"
+      ],
+      "photoHosts": [
+        "www.schusterimoveis.com"
+      ],
+      "note": "Catálogo oficial encontrado em /imoveis; adaptação pendente."
+    }
+  },
+  {
+    "id": "marciano-schuster",
+    "name": "Marciano Schuster Imóveis",
+    "website_url": "https://marcianoschusterimoveis.com.br/",
+    "adapter_type": "generic",
+    "platform": "WordPress",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [],
+      "detailPattern": null,
+      "catalogPattern": null,
+      "allowedHosts": [
+        "marcianoschusterimoveis.com.br"
+      ],
+      "photoHosts": [
+        "marcianoschusterimoveis.com.br"
+      ],
+      "note": "Site oficial e anúncio local encontrados; adaptação pendente."
+    }
+  },
+  {
+    "id": "dal-pra",
+    "name": "Dal Prá Imóveis",
+    "website_url": "https://www.dalpraimoveis.com.br/",
+    "adapter_type": "generic",
+    "platform": "A verificar",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [],
+      "detailPattern": null,
+      "catalogPattern": null,
+      "allowedHosts": [
+        "www.dalpraimoveis.com.br"
+      ],
+      "photoHosts": [
+        "www.dalpraimoveis.com.br"
+      ],
+      "note": "Site oficial encontrado; adaptação pendente."
+    }
+  },
+  {
+    "id": "moura",
+    "name": "Moura Imóveis",
+    "website_url": "https://mouraimob.com.br/",
+    "adapter_type": "tecimob",
+    "platform": "Tecimob",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://mouraimob.com.br/sitemap.xml"
+      ],
+      "detailPattern": "/imovel/[^/]+/\\d+",
+      "catalogPattern": "sitemap.*\\.xml",
+      "allowedHosts": [
+        "mouraimob.com.br"
+      ],
+      "photoHosts": [
+        "imagens.tecimob.com.br"
+      ],
+      "note": "Adaptador Tecimob validado com 3 anúncios reais; integração preparada e mantida desabilitada nesta primeira carga das quatro fontes prioritárias."
+    }
+  },
+  {
+    "id": "trindade",
+    "name": "Trindade Imóveis",
+    "website_url": "https://imobiliariatrindade.com.br/",
+    "adapter_type": "tecimob",
+    "platform": "Tecimob",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://imobiliariatrindade.com.br/sitemap.xml"
+      ],
+      "detailPattern": "/imovel/[^/]+/\\d+",
+      "catalogPattern": "sitemap.*\\.xml",
+      "allowedHosts": [
+        "imobiliariatrindade.com.br"
+      ],
+      "photoHosts": [
+        "imagens.tecimob.com.br"
+      ],
+      "note": "Adaptador Tecimob validado com 3 anúncios reais; integração preparada e mantida desabilitada nesta primeira carga das quatro fontes prioritárias."
+    }
+  },
+  {
+    "id": "lb",
+    "name": "LB Imobiliária",
+    "website_url": "https://www.lbimobiliaria.com.br/",
+    "adapter_type": "generic",
+    "platform": "A verificar",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://www.lbimobiliaria.com.br/sitemap.xml"
+      ],
+      "detailPattern": "/imovel/[^/]+/\\d+",
+      "catalogPattern": "sitemap.*\\.xml",
+      "allowedHosts": [
+        "www.lbimobiliaria.com.br"
+      ],
+      "photoHosts": [
+        "imagens.tecimob.com.br"
+      ],
+      "note": "Site oficial ativo confirmado, adaptação pendente."
+    }
+  },
+  {
+    "id": "next",
+    "name": "Next Imóveis",
+    "website_url": "https://www.imoveisnext.com.br/",
+    "adapter_type": "generic",
+    "platform": "A verificar",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "startUrls": [
+        "https://www.imoveisnext.com.br/sitemap.xml"
+      ],
+      "detailPattern": "/imovel/[^/]+/\\d+",
+      "catalogPattern": "sitemap.*\\.xml",
+      "allowedHosts": [
+        "www.imoveisnext.com.br"
+      ],
+      "photoHosts": [
+        "imagens.tecimob.com.br"
+      ],
+      "note": "Site oficial ativo; HTML sem catálogo legível, adaptação pendente."
+    }
+  },
+  {
+    "id": "alianca",
+    "name": "Aliança Imóveis",
+    "website_url": "https://www.aliancaimoveisva.com.br/",
+    "adapter_type": "generic",
+    "platform": "A verificar",
+    "enabled": false,
+    "configuration": {
+      "verifiedAt": "2026-11-30",
+      "publish": false,
+      "allowedHosts": [
+        "www.aliancaimoveisva.com.br"
+      ],
+      "note": "Site oficial encontrado e ativo; extração específica pendente."
+    }
+  }
+]

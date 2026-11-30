@@ -942,3 +942,8 @@ dialog #toast {
   .modalfoot > * { flex: 1 1 auto; }
   .formgrid { grid-template-columns: 1fr; }
 }
+
+.pin.approximate { border-style:dashed; opacity:.85; }
+.price-reduction { color:var(--green,#16845e);display:block; }
+
+.property-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.property-facts div{border-bottom:1px solid var(--line,#e4e8ec);padding:8px 0}.property-facts dt{font-size:12px;color:var(--muted,#687482)}.property-facts dd{margin:4px 0 0;font-weight:600}.property-missing{margin-top:18px;padding:12px 16px;background:#f4f6f8;border-radius:10px;font-size:13px}.property-missing ul{padding-left:18px}.pin.regional{background:#f1f5fd;border:2px dashed #526c93;color:#284567;white-space:nowrap}.pin.precision-street{border-style:dashed;background:#fff8e4;color:#674e11}.pin.precision-interpolated{border-style:dotted;background:#f4edff;color:#65439a}
