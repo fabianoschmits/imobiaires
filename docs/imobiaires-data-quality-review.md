@@ -18,8 +18,6 @@ O geocodificador usa rua e número, exige correspondência e confiança, escolhe
 
 A chave `GEOCODING_API_KEY` não estava configurada durante a revisão; a chamada real por endereço depende dessa configuração. Não foi introduzida geocodificação pública em massa nem coordenada fictícia. A implementação segue os [componentes e níveis de confiança do Geoapify](https://apidocs.geoapify.com/docs/geocoding/forward-geocoding).
 
-## Dados para uma próxima etapa
-
 ## Verificação e atualização dos dados
 
 As 1.066 páginas das quatro fontes habilitadas foram reprocessadas sem erro de leitura ou gravação. A metragem preenchida passou de 676 para 895 anúncios; 171 continuam sem medida segura. As migrações 015 e 016 foram aplicadas após testes com rollback. Os 13 imóveis manuais foram preservados, e os 1.066 importados continuam em revisão, sem publicação automática.
@@ -27,6 +25,12 @@ As 1.066 páginas das quatro fontes habilitadas foram reprocessadas sem erro de 
 Foram descartadas 19 coordenadas idênticas da Imobiliária Venâncio, repetidas em anúncios de bairros diferentes. O valor original permanece como evidência nos metadados. Nenhum importado possui atualmente uma coordenada confirmada; dependem de revisão ou geocodificação com endereço completo. Algumas descrições da HS citam Rio Pardo/Vale Verde apesar da cidade do catálogo: esses casos exigem conferência da fonte antes de publicação.
 
 Validação: 24 testes automatizados aprovados, incluindo áreas ambíguas, dependências, fotos relacionadas, endereços numerados, geocodificação e revisão administrativa. Conferência no painel local confirmou os 91 m² do imóvel Urbaniza 3754848.
+
+### Ativação do geocodificador
+
+A chave foi posteriormente configurada nos ambientes locais ignorados pelo Git e no segredo do GitHub do importador. A Vercel serve apenas arquivos estáticos e não executa o worker; nenhuma chave privada foi adicionada ao frontend. Cinco anúncios possuíam endereço completo: um recebeu coordenada exata; quatro ficaram sem correspondência segura. A migração 017 permite que o worker execute o predicado de administrador chamado pelo trigger de proteção, sem conceder a condição de administrador.
+
+Com autorização do responsável, o anúncio Urbaniza 3653524 foi publicado após validação de endereço exato, município, tipo, 107 m², descrição, nove fotos, oferta ativa de R$ 300 mil e ausência de duplicidade pendente. A operação foi testada com rollback antes da aplicação. Os demais 1.065 importados continuam em revisão; a importação agendada e a publicação geral por fonte continuam desabilitadas.
 
 ## Campos futuros
 
