@@ -23,7 +23,7 @@ export function structured($,url){
  raw.district=address.addressDistrict||address.neighborhood||(!raw.street?street:null)||null;
  if(raw.street&&!raw.district){const district=street.match(/\s+-\s+([^,-]+)\s*$/)?.[1]?.trim();if(district&&!/\d/.test(district)&&![fold(raw.city),fold(raw.state)].includes(fold(district)))raw.district=district;}
  if(entity.geo?.latitude!=null&&entity.geo?.longitude!=null){raw.latitude=entity.geo.latitude;raw.longitude=entity.geo.longitude;raw.coordinateEvidence='property';raw.locationPrecision='exact';}
- for(const o of offers){const rent=/rent|lease|loca|alug/i.test([o['@type'],o.businessFunction,o.category,url].join(' '));const deal=rent?'Aluguel':'Venda';raw.deals.push(deal);raw[rent?'rentPrice':'salePrice']=o.price??o.priceSpecification?.price;
+ for(const o of offers){const modality=[o['@type'],o.businessFunction,o.category].join(' ');const rent=/rent|lease|loca|alug/i.test(modality)||(!/sell|buy|sale|venda/i.test(modality)&&/rent|lease|loca|alug/i.test(url));const deal=rent?'Aluguel':'Venda';raw.deals.push(deal);raw[rent?'rentPrice':'salePrice']=o.price??o.priceSpecification?.price;
   const specifications=Array.isArray(o.priceSpecification)?o.priceSpecification:[o.priceSpecification].filter(Boolean);
   for(const spec of specifications){if(/condom[ií]nio/i.test(spec.name||''))raw.condominiumFee=spec.price;if(/IPTU/i.test(spec.name||''))raw.iptu=spec.price;}
   if(/SoldOut/i.test(o.availability||''))raw.status=rent?'rented':'sold';
