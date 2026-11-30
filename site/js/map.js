@@ -67,6 +67,28 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     onMapError(false);
   }
 
+  function getPinIcon(p) {
+    const attr = 'class="pin-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+    if (p.deal === 'Aluguel') {
+      // Chave para aluguel
+      return `<svg ${attr}><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>`;
+    }
+    switch (p.type) {
+      case 'Terreno':
+        // Lote / terreno demarcado
+        return `<svg ${attr}><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3V7z"/><path d="M9 4v13"/><path d="M15 7v13"/></svg>`;
+      case 'Apartamento':
+        // Prédio
+        return `<svg ${attr}><rect x="4" y="2" width="16" height="20" rx="1.5"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></svg>`;
+      case 'Comercial':
+        // Loja / comercial
+        return `<svg ${attr}><path d="M3 9l1-5h16l1 5"/><path d="M3 9a2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0 2 2 0 0 0 4 0"/><path d="M5 11v10h14V11"/><path d="M10 21v-5h4v5"/></svg>`;
+      default:
+        // Casa
+        return `<svg ${attr}><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>`;
+    }
+  }
+
   function renderMarkers(properties, activeId) {
     if (!map || drawing) return;
     group.clearLayers();
@@ -82,16 +104,13 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
           .addTo(group)
           .on('click', () => onSelect(p.id, false));
       }
-      const homeSvg =
-        '<svg class="pin-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>';
       const icon = L.divIcon({
         className: 't360-marker',
         html:
           '<span class="pin ' +
           (activeId === p.id ? 'active' : '') +
           '">' +
-          homeSvg +
+          getPinIcon(p) +
           '<span class="pin-price">' +
           esc(getShortLabel(p)) +
           (p.offers.length > 1 ? ' <small>·' + p.offers.length + '</small>' : '') +
