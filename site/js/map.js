@@ -1,4 +1,4 @@
-import { layoutOffers, markerZoomStyle } from './map-layout.mjs';
+import { layoutOffers, markerZoomStyle, visibleOfferKeys } from './map-layout.mjs';
 import { CENTER, MAP_PROVIDERS } from './config.js';
 import { locationLabel } from './import-facts.mjs';
 import { esc, getCompactPrice, hasLocation } from './catalog.js';
@@ -15,8 +15,10 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   const markers = new Map(), polygons = new Map();
   let selectedProperty = null, selectedOffer = null;
   let viewportFrame = null;
-  const expanded = new Set();
-  let expansionLines = null;
+  let visibleKeys = new Set();
+  const coordinateOffers = new Map();
+
+  function coordinateKey(item) { return item.lat+'|'+item.lng; }
 
   function updateMarkerScale() {
     const {mode,size} = markerZoomStyle(map.getZoom());
@@ -25,15 +27,30 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     container.style.setProperty('--marker-size',size+'px');
   }
 
-  function collapseOffers() {
-    for (const marker of expanded) {
-      const element=marker.getElement();
-      element?.style.removeProperty('--offer-x');
-      element?.style.removeProperty('--offer-y');
-      marker.setZIndexOffset(marker.mapItem.offer.id===selectedOffer ? 1000 : 0);
+  function updateVisibility() {
+    if (!map || drawing) return;
+    const viewport=map.getContainer().getBoundingClientRect();
+    // Desktop results occupy the right side of the map container.
+    const panel=document.getElementById('panel')?.getBoundingClientRect();
+    const right=innerWidth>760&&panel&&panel.left>viewport.left ? Math.min(viewport.right,panel.left) : viewport.right;
+    const candidates=[];
+    // Hidden plaques keep their layout boxes, so all dimensions remain measurable.
+    for (const [key,marker] of markers) {
+      const rect=marker.getElement()?.querySelector('.marker-visual')?.getBoundingClientRect();
+      if (rect && rect.width && rect.left>=viewport.left+4 && rect.right<=right-4 && rect.top>=viewport.top+4 && rect.bottom<=viewport.bottom-4) candidates.push({key,rect});
     }
-    expanded.clear();
-    expansionLines?.clearLayers();
+    const preferred=selectedOffer ? 'offer:'+selectedOffer : null;
+    const next=visibleOfferKeys(candidates,visibleKeys,preferred);
+    for(const [key,marker] of markers) {
+      const show=next.has(key);
+      if(marker.mapVisible===show) continue;
+      const element=marker.getElement();
+      element?.classList.toggle('map-marker-hidden',!show);
+      element?.setAttribute('aria-hidden',String(!show));
+      if(element) element.tabIndex=show?0:-1;
+      marker.mapVisible=show;
+    }
+    visibleKeys=next;
   }
 
   function scheduleViewportUpdate() {
@@ -42,6 +59,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
       viewportFrame = null;
       updatePolygons();
       updateMarkerScale();
+      updateVisibility();
       onRender();
     });
   }
@@ -70,9 +88,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
     group = L.layerGroup().addTo(map);
-    expansionLines = L.layerGroup().addTo(map);
     updateMarkerScale();
-    map.on('movestart zoomstart popupclose', collapseOffers);
 
     let errors = 0;
     satLayer.on('tileerror', () => {
@@ -83,9 +99,9 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
       errors = 0;
     });
     streetLayer.on('tileload', () => onMapError(false));
-    map.on('moveend zoomend', scheduleViewportUpdate);
+    map.on('moveend zoomend resize', scheduleViewportUpdate);
+    document.fonts?.ready.then(scheduleViewportUpdate);
     map.on('click', (e) => {
-      collapseOffers();
       if (drawing) {
         points.push([e.latlng.lat, e.latlng.lng]);
         renderDraw();
@@ -129,14 +145,14 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
 
   function markerRows(marker) {
     const item = marker.mapItem;
-    return item.regional ? item.rows : [{property:item.property, offer:item.offer}];
+    return [{property:item.property, offer:item.offer}];
   }
 
   function makePopup(rows, label) {
     const content = document.createElement('div');
     content.className = 'regional-popup';
     const title = document.createElement('strong');
-    title.textContent = label+' — '+new Set(rows.map(row=>row.property.id)).size+' imóveis · '+rows.length+' ofertas';
+    title.textContent = label;
     content.append(title);
     let shown = 0;
     const more = document.createElement('button');
@@ -162,59 +178,20 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     return content;
   }
 
-  function overlappingMarkers(marker, preciseOnly=false) {
-    const rect=marker.getElement()?.querySelector('.marker-visual')?.getBoundingClientRect();
-    if (!rect) return [marker];
-    return [...markers.values()].filter(other=>{
-      if (preciseOnly && other.mapItem.regional) return false;
-      const r=other.getElement()?.querySelector('.marker-visual')?.getBoundingClientRect();
-      return r && r.left<rect.right && r.right>rect.left && r.top<rect.bottom && r.bottom>rect.top;
-    });
-  }
-
   function openOffer(marker, event) {
     if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
-    if (map.getZoom() >= 17 && !expanded.has(marker)) {
-      const overlap=overlappingMarkers(marker,true);
-      if (overlap.length > 1) {
-        collapseOffers();
-        if (overlap.length > 8) {
-          L.popup({maxHeight:280,maxWidth:320}).setLatLng(marker.getLatLng())
-            .setContent(makePopup(overlap.flatMap(markerRows),'Ofertas no mesmo local')).openOn(map);
-        } else {
-          overlap.sort((a,b)=>a.mapItem.key.localeCompare(b.mapItem.key));
-          // A small temporary grid keeps overlapping offers reachable, including near screen edges.
-          // The marker LatLng never changes; only its visual content receives a pixel translation.
-          const columns=Math.min(overlap.length,innerWidth<=760?2:3);
-          const rows=Math.ceil(overlap.length/columns), width=columns*124, height=rows*56;
-          const anchorPoint=map.latLngToContainerPoint(marker.getLatLng()), size=map.getSize();
-          const left=Math.max(8,Math.min(size.x-width-8,anchorPoint.x-width/2));
-          const top=Math.max(8,Math.min(size.y-height-8,anchorPoint.y-height/2));
-          overlap.forEach((other,index) => {
-            const point=map.latLngToContainerPoint(other.getLatLng());
-            const x=left+(index%columns+.5)*124-point.x;
-            const y=top+(Math.floor(index/columns)+.5)*56-point.y;
-            const element=other.getElement();
-            element.style.setProperty('--offer-x',x+'px');
-            element.style.setProperty('--offer-y',y+'px');
-            other.setZIndexOffset(2000+index);
-            expanded.add(other);
-            const anchor=other.getLatLng();
-            const end=map.layerPointToLatLng(map.latLngToLayerPoint(anchor).add([x,y]));
-            L.polyline([anchor,end],{color:'#244D85',weight:1.2,opacity:.55,interactive:false}).addTo(expansionLines);
-          });
-        }
-        return;
-      }
+    const coincident=coordinateOffers.get(coordinateKey(marker.mapItem)) || [marker];
+    if(map.getZoom()>=17 && coincident.length>1) {
+      // All offers remain individual. A chooser exposes coincident offers without fake positions.
+      const rows=[marker,...coincident.filter(other=>other!==marker)].flatMap(markerRows);
+      L.popup({maxHeight:280,maxWidth:320}).setLatLng(marker.getLatLng())
+        .setContent(makePopup(rows,'Escolha um anúncio nesta referência geográfica. Confira a precisão da localização no detalhe.')).openOn(map);
+      return;
     }
     onSelect(marker.mapItem.property.id,false,marker.mapItem.offer.id);
   }
 
   function markerIcon(item) {
-    if (item.regional) {
-      const count = new Set(item.rows.map(row=>row.property.id)).size;
-      return L.divIcon({className:'t360-marker', html:'<span class="marker-visual"><span class="pin regional"><span class="region-label">≈ '+esc(item.label)+' · '+count+'</span></span></span>',iconSize:[24,24],iconAnchor:[12,12]});
-    }
     const {property:p,offer} = item;
     const selected = selectedProperty === p.id && (!selectedOffer || selectedOffer === offer.id);
     const agency = offer.agency || '';
@@ -226,16 +203,15 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   function setSelection(propertyId, offerId) {
     const oldProperty = selectedProperty, oldOffer = selectedOffer;
     selectedProperty = propertyId; selectedOffer = offerId;
-    if (!propertyId) collapseOffers();
     for (const marker of markers.values()) {
       const item = marker.mapItem;
-      if (item.regional) continue;
       if ((item.property.id === oldProperty && (!oldOffer || oldOffer === item.offer.id)) ||
           (item.property.id === propertyId && (!offerId || offerId === item.offer.id))) {
         marker.getElement()?.querySelector('.pin')?.classList.toggle('active',item.property.id===propertyId && (!offerId || offerId===item.offer.id));
         marker.setZIndexOffset(item.property.id===propertyId && (!offerId || offerId===item.offer.id) ? 1000 : 0);
       }
     }
+    if(oldProperty!==propertyId || oldOffer!==offerId) scheduleViewportUpdate();
   }
 
   function updatePolygons() {
@@ -255,7 +231,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     for (const [key,marker] of markers) {
       if (!wanted.has(key)) { removed.push(marker); markers.delete(key); }
     }
-    if (removed.length) { collapseOffers(); for (const marker of removed) group.removeLayer(marker); }
+    if (removed.length) { for (const marker of removed) group.removeLayer(marker); }
     for (const item of layout) {
       let marker = markers.get(item.key);
       if (marker) {
@@ -264,24 +240,24 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
         if (old.lat!==item.lat || old.lng!==item.lng) {
           group.removeLayer(marker); marker.setLatLng([item.lat,item.lng]); added.push(marker);
         }
-        if (JSON.stringify(old)!==JSON.stringify(item)) marker.setIcon(markerIcon(item));
+        if (JSON.stringify(old)!==JSON.stringify(item)) {marker.setIcon(markerIcon(item));marker.mapVisible=undefined;}
         continue;
       }
       marker = L.marker([item.lat,item.lng],{icon:markerIcon(item),bubblingMouseEvents:false,
-        title:item.regional ? item.label+' — Localização aproximada '+(item.rows[0].property.location_precision==='street'?'da rua':'do bairro/localidade') : item.property.title+' — '+item.offer.agency+' — '+locationLabel(item.property),
+        title:item.property.title+' — '+item.offer.agency+' — '+locationLabel(item.property),
         keyboard:true, autoPanOnFocus:false});
       marker.mapItem = item;
-      if (item.regional) marker.bindPopup(()=>{
-        // A regional reference may cover another reference/offer. Keep every choice accessible
-        // without clustering, moving regional anchors, or pretending the region is an address.
-        const overlap=overlappingMarkers(marker);
-        const label=overlap.length>1 ? 'Referências sobrepostas — confira a precisão em cada anúncio' : marker.options.title;
-        return makePopup(overlap.flatMap(markerRows),label);
-      },{maxHeight:280,maxWidth:320});
-      else marker.on('click',event=>openOffer(marker,event));
+      marker.on('click',event=>openOffer(marker,event));
       markers.set(item.key,marker); added.push(marker);
     }
     for (const marker of added) group.addLayer(marker);
+    coordinateOffers.clear();
+    for(const marker of markers.values()) {
+      const key=coordinateKey(marker.mapItem);
+      if(!coordinateOffers.has(key)) coordinateOffers.set(key,[]);
+      coordinateOffers.get(key).push(marker);
+    }
+    updateVisibility();
     const polygonIds = new Set();
     for (const p of located) {
       if (p.origin==='imported' || !(p.points?.length>=3)) continue;
@@ -335,7 +311,6 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
 
   function startDraw() {
     if (!map) return false;
-    collapseOffers();
     drawing = true;
     points = [];
     map.removeLayer(group);
@@ -380,6 +355,8 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     if (drawLayer) map.removeLayer(drawLayer);
     map.getContainer().style.cursor = '';
     group.addTo(map);
+    for(const marker of markers.values()) marker.mapVisible=undefined;
+    updateVisibility();
     updatePolygons();
     return result;
   }
