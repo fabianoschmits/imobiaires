@@ -74,6 +74,7 @@ if(!args['geocode-only'])for(const source of sources){
   }
   Object.assign(out,await collect(source,{limit,resume:args.resume,onListing:async raw=>{
    assertLease();let p=normalizeListing(raw,source);
+   if(!p.cityConfirmed||!p.deals.length){if(db&&previous.has(p.externalId))checked(await db.rpc('record_import_rejected_listing',{p_source_id:source.id,p_run_id:run.id,p_data:p}));}
    if(!p.cityConfirmed&&p.city&&p.state)return;
    if(!p.cityConfirmed||!p.deals.length){review++;if(db)checked(await db.from('import_errors').insert({source_id:source.id,run_id:run.id,source_url:p.sourceUrl,error_type:'review',message:'Município/UF ou modalidade não confirmados',details:{title:p.title,city:p.city,state:p.state}}));return;}
    p.photos=await photosFor(p,source,db,photoBudget,dry?'remote':settings.photoMode);p.coverPhoto=p.photos[0]||null;

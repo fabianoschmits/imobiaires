@@ -26,9 +26,10 @@ export function structured($,url){
  for(const o of offers){const modality=[o['@type'],o.businessFunction,o.category].join(' ');const rent=/rent|lease|loca|alug/i.test(modality)||(!/sell|buy|sale|venda/i.test(modality)&&/rent|lease|loca|alug/i.test(url));const deal=rent?'Aluguel':'Venda';raw.deals.push(deal);raw[rent?'rentPrice':'salePrice']=o.price??o.priceSpecification?.price;
   const specifications=Array.isArray(o.priceSpecification)?o.priceSpecification:[o.priceSpecification].filter(Boolean);
   for(const spec of specifications){if(/condom[ií]nio/i.test(spec.name||''))raw.condominiumFee=spec.price;if(/IPTU/i.test(spec.name||''))raw.iptu=spec.price;}
-  if(/SoldOut/i.test(o.availability||''))raw.status=rent?'rented':'sold';
-  else if(/OutOfStock|Discontinued/i.test(o.availability||''))raw.status='inactive';
+  raw.dealStatuses??={};
+  raw.dealStatuses[deal]=/SoldOut/i.test(o.availability||'')?(rent?'rented':'sold'):/OutOfStock|Discontinued/i.test(o.availability||'')?'inactive':'active';
  }
+ if(raw.dealStatuses)raw.status=Object.values(raw.dealStatuses).includes('active')?'active':Object.values(raw.dealStatuses)[0];
  if(!raw.title)raw.title=plain($('h1').first().text());
  // Tecimob publishes a truncated schema description and a generic floorSize.
  // Its property ficha and main description have the full, labeled values.
