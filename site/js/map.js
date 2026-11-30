@@ -82,17 +82,22 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
           .addTo(group)
           .on('click', () => onSelect(p.id, false));
       }
+      const homeSvg =
+        '<svg class="pin-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"/><path d="M9.5 21v-6h5v6"/></svg>';
       const icon = L.divIcon({
         className: 't360-marker',
         html:
           '<span class="pin ' +
           (activeId === p.id ? 'active' : '') +
           '">' +
+          homeSvg +
+          '<span class="pin-price">' +
           esc(getShortLabel(p)) +
           (p.offers.length > 1 ? ' <small>·' + p.offers.length + '</small>' : '') +
-          '</span>',
-        iconSize: [100, 32],
-        iconAnchor: [50, 32],
+          '</span></span>',
+        iconSize: [110, 38],
+        iconAnchor: [55, 38],
       });
       L.marker([p.lat, p.lng], {
         icon,
