@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#244D85">
+ <title>Revisar importações — ImobiAires</title>
+ <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+ <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+ <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+ <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+ <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/painel.css"><link rel="stylesheet" href="/painel-revisao.css">
+</head>
+<body class="painel-body review-body">
+ <header class="review-header"><a href="/painel">← Voltar ao painel</a><a href="/" target="_blank" rel="noopener">Abrir mapa público</a></header>
+ <main class="review-main">
+  <h1>Revisar importações</h1>
+  <p>Confira os dados, corrija os campos destacados e confirme o marcador antes de publicar cada imóvel.</p>
+  <p id="reviewStatus" class="review-status" role="status" aria-live="polite">Verificando acesso de administrador…</p>
+  <div id="reviewApp" hidden>
+   <form id="reviewFilters" class="review-filters">
+    <label>Mostrar<select name="status"><option value="pending">Aguardando publicação</option><option value="issues">Com erros para corrigir</option><option value="published">Publicados</option><option value="all">Todos os importados</option></select></label>
+    <label>Fonte<select name="source"><option value="">Todas as fontes</option></select></label>
+    <label class="review-search">Buscar título ou endereço<input name="search" type="search" placeholder="Ex.: Casa no Centro" maxlength="100"></label>
+    <button type="submit" class="secondary">Filtrar</button>
+   </form>
+   <div class="review-workspace">
+    <section class="review-queue" aria-label="Fila de revisão"><h2 id="queueCount">Imóveis</h2><div id="reviewRows"></div><div class="review-pagination"><button id="reviewPrev" class="secondary" type="button">Anterior</button><span id="reviewPage"></span><button id="reviewNext" class="secondary" type="button">Próxima</button></div></section>
+    <section id="reviewDetail" class="review-detail" aria-label="Editar imóvel"><div class="review-empty">Selecione um imóvel para conferir os erros e corrigir sua localização.</div></section>
+   </div>
+   <details class="review-source-errors"><summary>Falhas de coleta e anúncios ainda não importados</summary><p>Estes registros podem não ter um imóvel cadastrado. Confira a fonte e solicite uma nova coleta após corrigir a configuração. A solicitação aguarda a execução do worker.</p><div id="sourceErrors"></div><button id="moreErrors" type="button" class="secondary">Carregar mais falhas</button></details>
+  </div>
+ </main>
+ <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+ <script type="module" src="/js/admin-review.js"></script>
+</body>
+</html>

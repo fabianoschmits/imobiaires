@@ -10,7 +10,7 @@
     "sync": "node --env-file-if-exists=.env index.mjs",
     "geocode": "node --env-file-if-exists=.env index.mjs --geocode-only",
     "discover": "node --env-file-if-exists=.env index.mjs --discover",
-    "test": "node --test tests/smoke.test.mjs"
+    "test": "node --test tests/smoke.test.mjs tests/admin-review.test.mjs"
   },
   "dependencies": {
     "@crawlee/cheerio": "3.18.2",

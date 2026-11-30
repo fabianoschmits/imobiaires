@@ -69,6 +69,16 @@ async function showDash() {
     }
   }
   syncAdmin = mountSyncAdmin({ session, isAdmin: adminMode, onBack: () => switchDashTab('anuncios') });
+  let reviewLink = $('navReviewImports');
+  if (!reviewLink) {
+    reviewLink = document.createElement('a');
+    reviewLink.id = 'navReviewImports';
+    reviewLink.className = 'subnav-btn';
+    reviewLink.href = '/painel-revisao';
+    reviewLink.textContent = 'Revisar importações';
+    $('navImports').after(reviewLink);
+  }
+  reviewLink.hidden = !adminMode;
   switchDashTab('anuncios');
   await renderDash();
 }
