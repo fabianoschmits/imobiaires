@@ -168,7 +168,7 @@ function render() {
     ? list
         .map(
           (p) =>
-            '<article class="card ' +
+            '<article data-open="'+esc(p.id)+'" class="card ' +
             (active === p.id ? 'selected' : '') +
             '"><div class="cardphoto" data-open="' +
             p.id +
@@ -228,7 +228,8 @@ function select(id, fly = true, offerId = activeOfferId) {
   active = id;
   activeOfferId = p.offers.some(o=>o.id===offerId) ? offerId : p.offers[0]?.id;
   const selectedOffer=p.offers.find(o=>o.id===activeOfferId);
-  if(selectedOffer) recordBusinessEvent('offer_view', selectedOffer.agency_id, selectedOffer.id, p.id);
+  recordBusinessEvent('property_view',null,null,p.id);
+  if(explicitOffer&&selectedOffer) recordBusinessEvent('offer_view', selectedOffer.agency_id, selectedOffer.id, p.id);
   if (fly) mapCtrl.flyTo(p.lat, p.lng, p.location_precision);
   q('.panelhead').hidden = true;
   $('cards').hidden = true;
@@ -430,6 +431,7 @@ function compare() {
       )
       .join('') +
     '</tbody></table></div><p class="muted">Venda e aluguel devem ser avaliados separadamente com avaliação profissional.</p>';
+  const links=document.createElement('div');links.className='detailactions';links.innerHTML=a.flatMap(p=>(p.allOffers||p.offers).filter(o=>publicUrl(o.source_url)).map(o=>'<a class="secondary" data-source-offer="'+esc(o.id)+'" href="'+esc(publicUrl(o.source_url))+'" target="_blank" rel="noopener noreferrer">'+esc(p.title)+' · '+esc(o.agency)+' · '+esc(o.deal_type)+'</a>')).join('');$('compareTable').append(links);
   openDialog('compareDialog');
 }
 
@@ -520,6 +522,7 @@ document.addEventListener('click', (e) => {
       if(publicUrl(o.source_url)) links.push(['Anúncio original',publicUrl(o.source_url)]);
       for(const [label,href] of links) {const a=document.createElement('a');a.textContent=label;a.href=href;a.className='secondary';if(href.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer';}fallback.append(a);}
     }
+    if(url&&publicUrl(o.source_url)){const a=document.createElement('a');a.href=publicUrl(o.source_url);a.textContent='Ver anúncio original';a.target='_blank';a.rel='noopener noreferrer';a.className='secondary';a.dataset.sourceOffer=o.id;fallback.append(a);}
     recordBusinessEvent('contact_open',o.agency_id,o.id,p.id);
     openDialog('contactDialog');
     return;

@@ -106,11 +106,13 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
       const position = map.containerPointToLatLng(item.point);
       if(item.rows) {
         const first=item.rows[0].property;
+        if(item.anchor&&(item.point.x!==item.anchor.x||item.point.y!==item.anchor.y))L.polyline([map.containerPointToLatLng(item.anchor),position],{color:'#526c93',weight:1,opacity:.6,dashArray:'3 4',interactive:false}).addTo(group);
         const label=item.regional ? (first.location_precision==='street' ? first.address || 'Rua aproximada' : first.district || 'Região') : 'Ofertas nesta área';
         const marker=L.marker(position,{bubblingMouseEvents:false,icon:L.divIcon({className:'t360-marker',html:'<span class="pin regional">'+esc(label)+' · '+item.rows.length+'</span>',iconSize:[180,38],iconAnchor:[90,19]}),title:label}).addTo(group);
+        if(!item.regional&&item.rows.length<=8&&map.getZoom()<17){marker.on('click',()=>map.setView([first.lat,first.lng],17));continue;}
         const content=document.createElement('div'); content.className='regional-popup';
         const countProperties=new Set(item.rows.map(row=>row.property.id)).size;
-        const title=document.createElement('strong');title.textContent=label+' — '+countProperties+' imóveis · '+item.rows.length+' ofertas';content.append(title);
+        const title=document.createElement('strong');title.textContent=label+' — '+countProperties+' imóveis · '+item.rows.length+' ofertas'+(item.regional?' · Localização aproximada '+(first.location_precision==='street'?'da rua':'do bairro/localidade'):'');content.append(title);
         for(const row of item.rows) {const button=document.createElement('button');button.type='button';button.textContent=row.property.title+' · '+row.offer.agency+' · '+getCompactPrice({...row.property,deal:row.offer.deal_type||row.property.deal,offers:[row.offer]});button.style.cssText='display:block;margin-top:8px';button.onclick=e=>{e.stopPropagation();onSelect(row.property.id,false,row.offer.id);};content.append(button);}
         L.DomEvent.disableClickPropagation(content);
         marker.bindPopup(content,{maxHeight:260});

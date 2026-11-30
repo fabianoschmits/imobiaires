@@ -24,5 +24,16 @@ export function layoutOffers(properties, zoom, project) {
       result.push({...row,anchor:row.point,point:{x:row.point.x+Math.cos(angle)*radius,y:row.point.y+Math.sin(angle)*radius}});
     });
   }
+  // Regional references remain regional; move only their screen labels when another badge covers them.
+  const placed=result.map(item=>item.point);
+  for(const region of regions.values()) {
+    const anchor={...region.point};let point=anchor;
+    const covered=p=>placed.some(other=>Math.abs(other.x-p.x)<190&&Math.abs(other.y-p.y)<46);
+    for(let step=1;covered(point)&&step<=80;step++) {
+      const ring=Math.ceil(step/8),angle=((step-1)%8)*Math.PI/4;
+      point={x:anchor.x+Math.cos(angle)*ring*195,y:anchor.y+Math.sin(angle)*ring*50};
+    }
+    region.anchor=anchor;region.point=point;placed.push(point);
+  }
   return [...result,...regions.values()];
 }
