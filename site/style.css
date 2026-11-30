@@ -954,10 +954,23 @@ dialog #toast {
 
 .t360-marker .pin{box-sizing:border-box;max-width:140px}.t360-marker .pin-price{display:flex;flex-direction:column;gap:1px;line-height:1.15}.t360-marker .pin-price .pin-agency{max-width:95px}.t360-marker .pin.regional{max-width:220px}
 
-/* Geographic references stay anchored; only cluster spiderfy draws temporary legs. */
+/* Geographic anchors stay fixed; offer expansion moves only their visual contents. */
 .t360-marker .pin.regional{max-width:160px;padding:0 9px;font-size:11px}
 .t360-marker .pin:has(.pin-agency){height:36px;padding:3px 9px}
-.pin.cluster-count{height:30px;min-width:42px;font-size:12px}
 .regional-offer{display:block;width:100%;margin-top:8px;padding:8px 4px;text-align:left;border:0;border-bottom:1px solid #e4e8ec;background:#fff;color:#244d85;cursor:pointer}
 .popup-more,.list-more{display:block;margin:12px auto;width:100%}
-@media(max-width:760px){.t360-marker .pin{font-size:11px}.pin.cluster-count small{display:none}}
+@media(max-width:760px){.t360-marker .pin{font-size:11px}}
+
+/* One stable marker element per offer or disclosed regional reference, at every zoom. */
+.t360-marker .marker-visual{position:absolute;left:50%;top:50%;display:block;width:max-content;transform:translate(-50%,-50%) translate(var(--offer-x,0px),var(--offer-y,0px))}
+.t360-marker .marker-visual .pin{margin:0;transition:height .12s ease,padding .12s ease;font-size:11px}
+#map[data-marker-mode="dots"] .t360-marker .pin{width:var(--marker-size);height:var(--marker-size);min-width:0;padding:0;border:0;border-radius:50%;background:var(--blue);box-shadow:0 1px 3px #244d8540}
+#map[data-marker-mode="dots"] .pin{transform:none}
+#map[data-marker-mode="dots"] .pin>*{display:none!important}
+#map[data-marker-mode="dots"] .pin::after,#map[data-marker-mode="dots"] .pin::before{display:none}
+#map[data-marker-mode="compact"] .t360-marker .pin{height:var(--marker-size);padding:0 7px;font-size:10px}
+#map[data-marker-mode="compact"] .pin-agency,#map[data-marker-mode="compact"] .pin-ico{display:none}
+#map[data-marker-mode="compact"] .pin-price{display:block}
+#map[data-marker-mode="full"] .pin-ico,#map[data-marker-mode="full"] .pin-agency{display:block}
+#map[data-marker-mode="dots"] .pin.active{outline:2px solid #fff;box-shadow:0 0 0 3px var(--blue)}
+@media(prefers-reduced-motion:reduce){.t360-marker .marker-visual .pin{transition:none}}

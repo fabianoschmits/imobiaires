@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildContactMessage, whatsappUrl } from '../site/js/contact-message.mjs';
-import { layoutOffers } from '../site/js/map-layout.mjs';
+import { layoutOffers, markerZoomStyle } from '../site/js/map-layout.mjs';
 test('message identifies actual offer and omits unknown facts',()=>{const text=buildContactMessage({id:'property',title:'Casa'}, {id:'offer',source_reference:'REF-7',source_url:'https://agency.test/7',deal_type:'Aluguel'});assert.match(text,/REF-7/);assert.match(text,/https:\/\/agency.test\/7/);assert.doesNotMatch(text,/undefined|null|m²/);assert.equal(new URL(whatsappUrl('51999999999',text)).searchParams.get('text'),text);assert.equal(whatsappUrl('',text),'');});
 test('offer anchors and identities stay fixed at every zoom',()=>{
   const p={id:'p',lat:-29,lng:-52,offers:[{id:'b'},{id:'a'}]};
@@ -19,7 +19,7 @@ test('street references remain regional and do not merge different coordinates',
   assert.equal(regions.length,2);assert.deepEqual(regions.map(x=>[x.lat,x.lng]),[[1,2],[2,3]]);
 });
 test('message is human readable without internal IDs and includes visit and platform link',()=>{const text=buildContactMessage({id:'internal-property',title:'Casa central',area:120},{id:'internal-offer',price:300000,deal_type:'Venda'});assert.doesNotMatch(text,/internal-property|internal-offer/);assert.match(text,/Venda/);assert.match(text,/visita/);assert.match(text,/https:\/\/imobiaires.vercel.app/);});
-test('coincident offers keep separate identities and original coordinates for cluster expansion',()=>{
+test('coincident offers keep separate identities and original coordinates for temporary visual expansion',()=>{
   const offers=Array.from({length:100},(_,id)=>({id:String(id)}));
   const layout=layoutOffers([{id:'p',lat:1,lng:2,offers}]);
   assert.equal(layout.length,100);assert.equal(new Set(layout.map(x=>x.key)).size,100);
@@ -37,4 +37,15 @@ test('regional anchors never move and are independent of offer order',()=>{
   const region=layoutOffers(rows).find(x=>x.regional);
   assert.equal(region.lat,1);assert.equal(region.lng,2);assert.equal(region.rows.length,2);
   assert.deepEqual(layoutOffers([...rows].reverse()),layoutOffers(rows));
+});
+
+test('zoom changes marker presentation without clustering or coordinate layout',()=>{
+  assert.deepEqual(markerZoomStyle(10),{mode:'dots',size:7});
+  assert.deepEqual(markerZoomStyle(12),{mode:'dots',size:8});
+  assert.deepEqual(markerZoomStyle(13),{mode:'dots',size:10});
+  assert.deepEqual(markerZoomStyle(14),{mode:'dots',size:14});
+  assert.equal(markerZoomStyle(15).mode,'compact');
+  assert.equal(markerZoomStyle(16).size,26);
+  assert.equal(markerZoomStyle(17).mode,'full');
+  assert.equal(markerZoomStyle(22).mode,'full');
 });

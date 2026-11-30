@@ -1,4 +1,4 @@
-/** Stable geographic references; Leaflet handles clustering and temporary spiderfy. */
+/** Stable geographic references, independent of zoom and screen collisions. */
 export function layoutOffers(properties) {
   const regions = new Map(), offers = [];
   const rows = properties.flatMap(property => (property.offers || []).map(offer => ({property, offer})))
@@ -14,4 +14,9 @@ export function layoutOffers(properties) {
     } else offers.push({key:'offer:'+row.offer.id, ...row, lat:p.lat, lng:p.lng});
   }
   return [...offers, ...regions.values()];
+}
+
+export function markerZoomStyle(zoom) {
+  if (zoom <= 14) return {mode:'dots', size:zoom <= 11 ? 7 : zoom <= 12 ? 8 : zoom <= 13 ? 10 : 14};
+  return {mode:zoom < 17 ? 'compact' : 'full', size:zoom < 16 ? 22 : zoom < 17 ? 26 : 36};
 }

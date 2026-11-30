@@ -1,4 +1,4 @@
-import { layoutOffers } from './map-layout.mjs';
+import { layoutOffers, markerZoomStyle } from './map-layout.mjs';
 import { CENTER, MAP_PROVIDERS } from './config.js';
 import { locationLabel } from './import-facts.mjs';
 import { esc, getCompactPrice, hasLocation } from './catalog.js';
@@ -15,18 +15,33 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
   const markers = new Map(), polygons = new Map();
   let selectedProperty = null, selectedOffer = null;
   let viewportFrame = null;
-  let compactRegions = null;
+  const expanded = new Set();
+  let expansionLines = null;
+
+  function updateMarkerScale() {
+    const {mode,size} = markerZoomStyle(map.getZoom());
+    const container = map.getContainer();
+    container.dataset.markerMode = mode;
+    container.style.setProperty('--marker-size',size+'px');
+  }
+
+  function collapseOffers() {
+    for (const marker of expanded) {
+      const element=marker.getElement();
+      element?.style.removeProperty('--offer-x');
+      element?.style.removeProperty('--offer-y');
+      marker.setZIndexOffset(marker.mapItem.offer.id===selectedOffer ? 1000 : 0);
+    }
+    expanded.clear();
+    expansionLines?.clearLayers();
+  }
 
   function scheduleViewportUpdate() {
     if (drawing || viewportFrame !== null) return;
     viewportFrame = requestAnimationFrame(() => {
       viewportFrame = null;
       updatePolygons();
-      const compact = map.getZoom() < 14;
-      if (compact !== compactRegions) {
-        compactRegions = compact;
-        for (const marker of markers.values()) if (marker.mapItem.regional) marker.setIcon(markerIcon(marker.mapItem));
-      }
+      updateMarkerScale();
       onRender();
     });
   }
@@ -54,24 +69,10 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     map.attributionControl.addAttribution('Geocodificação: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>');
     L.control.zoom({ position: 'topright' }).addTo(map);
     L.control.scale({ imperial: false, position: 'bottomright' }).addTo(map);
-    group = L.markerClusterGroup({
-      animate: false, animateAddingMarkers: false,
-      showCoverageOnHover: false, zoomToBoundsOnClick: false, spiderfyOnMaxZoom: false,
-      maxClusterRadius: zoom => zoom < 17 ? 140 : 110,
-      spiderfyDistanceMultiplier: 2.6,
-      spiderLegPolylineOptions: {color:'#244D85', weight:1.2, opacity:0.55},
-      iconCreateFunction: cluster => {
-        const rows = cluster.getAllChildMarkers().flatMap(marker => markerRows(marker));
-        const properties = new Set(rows.map(row => row.property.id)).size;
-        const offers = new Set(rows.map(row => row.offer.id)).size;
-        const title = properties+' imóveis · '+offers+' ofertas';
-        return L.divIcon({className:'t360-marker offer-cluster',
-          html:'<span class="pin cluster-count" aria-label="'+esc(title)+'" title="'+esc(title)+'">'+offers+'<small> ofertas</small></span>',
-          iconSize:[96,38], iconAnchor:[48,38]});
-      },
-    }).addTo(map);
-    group.on('clusterclick', openCluster);
-    map.on('movestart zoomstart', () => group.unspiderfy());
+    group = L.layerGroup().addTo(map);
+    expansionLines = L.layerGroup().addTo(map);
+    updateMarkerScale();
+    map.on('movestart zoomstart popupclose', collapseOffers);
 
     let errors = 0;
     satLayer.on('tileerror', () => {
@@ -84,6 +85,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     streetLayer.on('tileload', () => onMapError(false));
     map.on('moveend zoomend', scheduleViewportUpdate);
     map.on('click', (e) => {
+      collapseOffers();
       if (drawing) {
         points.push([e.latlng.lat, e.latlng.lng]);
         renderDraw();
@@ -160,48 +162,77 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     return content;
   }
 
-  function openCluster(event) {
+  function overlappingMarkers(marker, preciseOnly=false) {
+    const rect=marker.getElement()?.querySelector('.marker-visual')?.getBoundingClientRect();
+    if (!rect) return [marker];
+    return [...markers.values()].filter(other=>{
+      if (preciseOnly && other.mapItem.regional) return false;
+      const r=other.getElement()?.querySelector('.marker-visual')?.getBoundingClientRect();
+      return r && r.left<rect.right && r.right>rect.left && r.top<rect.bottom && r.bottom>rect.top;
+    });
+  }
+
+  function openOffer(marker, event) {
     if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
-    const cluster = event.layer, children = cluster.getAllChildMarkers();
-    const rows = children.flatMap(markerRows);
-    // Regional references never spiderfy: their point always represents the original region.
-    if (map.getZoom() >= 17 && children.length <= 8 && children.every(marker=>!marker.mapItem.regional)) {
-      cluster.spiderfy();
-      return;
+    if (map.getZoom() >= 17 && !expanded.has(marker)) {
+      const overlap=overlappingMarkers(marker,true);
+      if (overlap.length > 1) {
+        collapseOffers();
+        if (overlap.length > 8) {
+          L.popup({maxHeight:280,maxWidth:320}).setLatLng(marker.getLatLng())
+            .setContent(makePopup(overlap.flatMap(markerRows),'Ofertas no mesmo local')).openOn(map);
+        } else {
+          overlap.sort((a,b)=>a.mapItem.key.localeCompare(b.mapItem.key));
+          // A small temporary grid keeps overlapping offers reachable, including near screen edges.
+          // The marker LatLng never changes; only its visual content receives a pixel translation.
+          const columns=Math.min(overlap.length,innerWidth<=760?2:3);
+          const rows=Math.ceil(overlap.length/columns), width=columns*124, height=rows*56;
+          const anchorPoint=map.latLngToContainerPoint(marker.getLatLng()), size=map.getSize();
+          const left=Math.max(8,Math.min(size.x-width-8,anchorPoint.x-width/2));
+          const top=Math.max(8,Math.min(size.y-height-8,anchorPoint.y-height/2));
+          overlap.forEach((other,index) => {
+            const point=map.latLngToContainerPoint(other.getLatLng());
+            const x=left+(index%columns+.5)*124-point.x;
+            const y=top+(Math.floor(index/columns)+.5)*56-point.y;
+            const element=other.getElement();
+            element.style.setProperty('--offer-x',x+'px');
+            element.style.setProperty('--offer-y',y+'px');
+            other.setZIndexOffset(2000+index);
+            expanded.add(other);
+            const anchor=other.getLatLng();
+            const end=map.layerPointToLatLng(map.latLngToLayerPoint(anchor).add([x,y]));
+            L.polyline([anchor,end],{color:'#244D85',weight:1.2,opacity:.55,interactive:false}).addTo(expansionLines);
+          });
+        }
+        return;
+      }
     }
-    const bounds = cluster.getBounds();
-    const targetZoom = Math.min(map.getMaxZoom(), map.getBoundsZoom(bounds, false, L.point(100,100)));
-    if (map.getZoom() < 17 && targetZoom > map.getZoom()) {
-      map.fitBounds(bounds, {padding:[50,50], maxZoom:Math.min(17,targetZoom)});
-      return;
-    }
-    const label = children.every(marker=>marker.mapItem.regional) ? 'Regiões com localização aproximada' : 'Ofertas nesta área';
-    L.popup({maxHeight:280, maxWidth:320}).setLatLng(cluster.getLatLng()).setContent(makePopup(rows,label)).openOn(map);
+    onSelect(marker.mapItem.property.id,false,marker.mapItem.offer.id);
   }
 
   function markerIcon(item) {
     if (item.regional) {
       const count = new Set(item.rows.map(row=>row.property.id)).size;
-      return L.divIcon({className:'t360-marker', html:'<span class="pin regional"><span aria-hidden="true">≈</span> '+(map.getZoom()<14 ? count+(count===1?' imóvel':' imóveis') : esc(item.label)+' · '+count)+'</span>',iconSize:[160,38],iconAnchor:[80,38]});
+      return L.divIcon({className:'t360-marker', html:'<span class="marker-visual"><span class="pin regional"><span class="region-label">≈ '+esc(item.label)+' · '+count+'</span></span></span>',iconSize:[24,24],iconAnchor:[12,12]});
     }
     const {property:p,offer} = item;
     const selected = selectedProperty === p.id && (!selectedOffer || selectedOffer === offer.id);
     const agency = offer.agency || '';
     return L.divIcon({className:'t360-marker',
-      html:'<span class="pin '+(selected?'active ':'')+'">'+getPinIcon({...p,deal:offer.deal_type||p.deal})+'<span class="pin-price">'+esc(getCompactPrice({...p,deal:offer.deal_type||p.deal,offers:[offer]}))+'<small class="pin-agency">'+esc(agency.length>18?agency.slice(0,17)+'…':agency)+'</small></span></span>',
-      iconSize:[110,38], iconAnchor:[55,38]});
+      html:'<span class="marker-visual"><span class="pin '+(selected?'active ':'')+'">'+getPinIcon({...p,deal:offer.deal_type||p.deal})+'<span class="pin-price">'+esc(getCompactPrice({...p,deal:offer.deal_type||p.deal,offers:[offer]}))+'<small class="pin-agency">'+esc(agency.length>18?agency.slice(0,17)+'…':agency)+'</small></span></span></span>',
+      iconSize:[24,24], iconAnchor:[12,12]});
   }
 
   function setSelection(propertyId, offerId) {
     const oldProperty = selectedProperty, oldOffer = selectedOffer;
     selectedProperty = propertyId; selectedOffer = offerId;
-    if (!propertyId) group?.unspiderfy();
+    if (!propertyId) collapseOffers();
     for (const marker of markers.values()) {
       const item = marker.mapItem;
       if (item.regional) continue;
       if ((item.property.id === oldProperty && (!oldOffer || oldOffer === item.offer.id)) ||
           (item.property.id === propertyId && (!offerId || offerId === item.offer.id))) {
-        marker.setIcon(markerIcon(item));
+        marker.getElement()?.querySelector('.pin')?.classList.toggle('active',item.property.id===propertyId && (!offerId || offerId===item.offer.id));
         marker.setZIndexOffset(item.property.id===propertyId && (!offerId || offerId===item.offer.id) ? 1000 : 0);
       }
     }
@@ -224,7 +255,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     for (const [key,marker] of markers) {
       if (!wanted.has(key)) { removed.push(marker); markers.delete(key); }
     }
-    if (removed.length) group.removeLayers(removed);
+    if (removed.length) { collapseOffers(); for (const marker of removed) group.removeLayer(marker); }
     for (const item of layout) {
       let marker = markers.get(item.key);
       if (marker) {
@@ -240,16 +271,17 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
         title:item.regional ? item.label+' — Localização aproximada '+(item.rows[0].property.location_precision==='street'?'da rua':'do bairro/localidade') : item.property.title+' — '+item.offer.agency+' — '+locationLabel(item.property),
         keyboard:true, autoPanOnFocus:false});
       marker.mapItem = item;
-      if (item.regional) marker.bindPopup(()=>makePopup(marker.mapItem.rows, marker.options.title),{maxHeight:280,maxWidth:320});
-      else marker.on('click',event=>{
-        if (event.originalEvent) L.DomEvent.stopPropagation(event.originalEvent);
-        onSelect(marker.mapItem.property.id,false,marker.mapItem.offer.id);
-      });
+      if (item.regional) marker.bindPopup(()=>{
+        // A regional reference may cover another reference/offer. Keep every choice accessible
+        // without clustering, moving regional anchors, or pretending the region is an address.
+        const overlap=overlappingMarkers(marker);
+        const label=overlap.length>1 ? 'Referências sobrepostas — confira a precisão em cada anúncio' : marker.options.title;
+        return makePopup(overlap.flatMap(markerRows),label);
+      },{maxHeight:280,maxWidth:320});
+      else marker.on('click',event=>openOffer(marker,event));
       markers.set(item.key,marker); added.push(marker);
     }
-    if (added.length) group.addLayers(added);
-    // Counts may change while a regional marker itself keeps the same reference.
-    group.refreshClusters();
+    for (const marker of added) group.addLayer(marker);
     const polygonIds = new Set();
     for (const p of located) {
       if (p.origin==='imported' || !(p.points?.length>=3)) continue;
@@ -303,6 +335,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
 
   function startDraw() {
     if (!map) return false;
+    collapseOffers();
     drawing = true;
     points = [];
     map.removeLayer(group);
