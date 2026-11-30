@@ -4,7 +4,7 @@ import { openSync,writeFileSync,readFileSync,unlinkSync,mkdirSync } from 'node:f
 import { parseArgs } from 'node:util';
 import { collect,discover } from './services/discovery.mjs';
 import { normalizeListing, contentHash } from './services/normalizer.mjs';
-import { addressKey } from './utils/address.mjs';
+import { addressKey,propertyAddress } from './utils/address.mjs';
 import { photosFor } from './services/photos.mjs';
 import { geocode } from './services/geocoding.mjs';
 import { findDuplicates } from './services/deduplicator.mjs';
@@ -40,7 +40,7 @@ async function runGeo(){
  if(!process.env.GEOCODING_API_KEY)return {pending:true,reason:'GEOCODING_API_KEY não configurada'};
  const jobs=checked(await db.from('geocoding_queue').select('*,properties(*)').eq('status','pending').lte('next_attempt_at',new Date().toISOString()).limit(settings.geocodeLimit));let located=0;
  for(const job of jobs){const row=job.properties;if(row.location_locked){checked(await db.from('geocoding_queue').update({status:'done'}).eq('property_id',row.id));continue;}
-  try{const p=await geocode({...row.metadata,latitude:null,longitude:null,coordinateEvidence:null},db,geoBudget);if(p.latitude!=null){checked(await db.from('properties').update({lat:p.latitude,lng:p.longitude,location_precision:p.locationPrecision,location_provider:p.locationProvider}).eq('id',row.id).eq('location_locked',false));located++;}
+  try{const parsed=propertyAddress(row.address,row.metadata?.streetNumber);const p=await geocode({...row.metadata,...parsed,fullAddress:row.address,district:row.district,city:row.city,state:row.state,latitude:null,longitude:null,coordinateEvidence:null},db,geoBudget);if(p.latitude!=null){checked(await db.from('properties').update({lat:p.latitude,lng:p.longitude,location_precision:p.locationPrecision,location_provider:p.locationProvider}).eq('id',row.id).eq('location_locked',false));located++;}
    checked(await db.from('geocoding_queue').update({status:p.latitude!=null?'done':'pending',attempts:job.attempts+1,next_attempt_at:new Date(Date.now()+7*86400000).toISOString()}).eq('property_id',row.id));
   }catch{checked(await db.from('geocoding_queue').update({attempts:job.attempts+1,last_error:'Falha no provedor; verificar configuração',next_attempt_at:new Date(Date.now()+86400000).toISOString()}).eq('property_id',row.id));}
  }return {processed:jobs.length,located};
@@ -67,7 +67,7 @@ if(!args['geocode-only'])for(const source of sources){
    if(!p.cityConfirmed&&p.city&&p.state)return;
    if(!p.cityConfirmed||!p.deals.length){review++;if(db)checked(await db.from('import_errors').insert({source_id:source.id,run_id:run.id,source_url:p.sourceUrl,error_type:'review',message:'Município/UF ou modalidade não confirmados',details:{title:p.title,city:p.city,state:p.state}}));return;}
    p.photos=await photosFor(p,source,db,photoBudget,dry?'remote':settings.photoMode);p.coverPhoto=p.photos[0]||null;
-   if(db){const existing=previous.get(p.externalId);if(existing&&(existing.properties?.location_locked||addressKey(existing.normalized_data,'address')===addressKey(p,'address'))){const loc=existing.properties;if(loc?.lat!=null){p={...p,latitude:loc.lat,longitude:loc.lng,locationPrecision:loc.location_precision,locationProvider:loc.location_provider,locationLocked:loc.location_locked,coordinateEvidence:'property'};}}}
+   if(db){const existing=previous.get(p.externalId);if(existing&&(existing.properties?.location_locked||!p.rejectedLocation&&addressKey(existing.normalized_data,'address')===addressKey(p,'address'))){const loc=existing.properties;if(loc?.lat!=null){p={...p,latitude:loc.lat,longitude:loc.lng,locationPrecision:loc.location_precision,locationProvider:loc.location_provider,locationLocked:loc.location_locked,coordinateEvidence:'property'};}}}
    try{p=await geocode(p,db,geoBudget,{dryRun:dry});}catch{p={...p,latitude:null,longitude:null,locationPrecision:'unknown'};}
    p.contentHash=contentHash(p);
    accepted++;if(sample.length<5)sample.push(p);

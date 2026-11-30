@@ -1,4 +1,6 @@
-import { plain } from '../utils/text.mjs';
+import { plain,fold } from '../utils/text.mjs';
+import { labeledFacts } from '../utils/property-facts.mjs';
+import { propertyAddress } from '../utils/address.mjs';
 export function structured($,url){
  const nodes=[];function visit(v){if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object'){nodes.push(v);if(v['@graph'])visit(v['@graph']);}}
  $('script[type="application/ld+json"]').each((i,e)=>{try{visit(JSON.parse($(e).text()))}catch{}});
@@ -12,11 +14,14 @@ export function structured($,url){
  const get=(regex)=>props.find(p=>regex.test(p.name))?.value;
  const raw={sourceUrl:url,title:listing?.name||entity.name,description:listing?.description||entity.description,externalId:listing?.identifier,propertyType:entity.accommodationCategory||entity['@type'],
  city:address.addressLocality,state:address.addressRegion,postalCode:address.postalCode,originalAddress:address.streetAddress||null,
- bedrooms:entity.numberOfBedrooms,bathrooms:entity.numberOfBathroomsTotal,parkingSpaces:get(/vagas|garagem/i),totalArea:get(/área total/i),builtArea:entity.floorSize?.value,
+ bedrooms:entity.numberOfBedrooms,bathrooms:entity.numberOfBathroomsTotal,parkingSpaces:get(/vagas|garagem/i),totalArea:get(/área total/i),builtArea:entity.floorSize?.value, schemaFloorSize:entity.floorSize||null,
  photos:listing?.image||entity.image||[],features:props.filter(x=>x.value===true).map(x=>x.name),originalCreatedAt:listing?.datePosted,deals:[]};
  if(typeof raw.externalId==='object')raw.externalId=raw.externalId.value;
- const street=address.streetAddress||'';
- if(/^(rua|r\.|avenida|av\.|rodovia|estrada|travessa|tv\.)\s/i.test(street)){raw.street=street.replace(/,?\s+\d+[a-z]?\s*$/i,'');raw.streetNumber=street.match(/(?:,|\s)\s*(\d+[a-z]?)\s*$/i)?.[1]||null;}else raw.district=street||null;
+ const street=typeof address==='string'?address:address.streetAddress||'';
+ Object.assign(raw,propertyAddress(street,address.streetNumber||address.houseNumber));
+ raw.fullAddress=raw.street?street:null;
+ raw.district=address.addressDistrict||address.neighborhood||(!raw.street?street:null)||null;
+ if(raw.street&&!raw.district){const district=street.match(/\s+-\s+([^,-]+)\s*$/)?.[1]?.trim();if(district&&!/\d/.test(district)&&![fold(raw.city),fold(raw.state)].includes(fold(district)))raw.district=district;}
  if(entity.geo?.latitude!=null&&entity.geo?.longitude!=null){raw.latitude=entity.geo.latitude;raw.longitude=entity.geo.longitude;raw.coordinateEvidence='property';raw.locationPrecision='exact';}
  for(const o of offers){const rent=/rent|lease|loca|alug/i.test([o['@type'],o.businessFunction,o.category,url].join(' '));const deal=rent?'Aluguel':'Venda';raw.deals.push(deal);raw[rent?'rentPrice':'salePrice']=o.price??o.priceSpecification?.price;
   const specifications=Array.isArray(o.priceSpecification)?o.priceSpecification:[o.priceSpecification].filter(Boolean);
@@ -25,6 +30,15 @@ export function structured($,url){
   else if(/OutOfStock|Discontinued/i.test(o.availability||''))raw.status='inactive';
  }
  if(!raw.title)raw.title=plain($('h1').first().text());
+ // Tecimob publishes a truncated schema description and a generic floorSize.
+ // Its property ficha and main description have the full, labeled values.
+ const entries=$('.Side .Line').map((i,e)=>[[$(e).find('.Line_title').text(),$(e).find('.Line_value').text()]]).get();
+ labeledFacts(raw,entries);
+ const description=$('.Body section').filter((i,e)=>fold($(e).find('h2,h3').first().text())==='descricao do imovel').first().children('div').first();
+ if(description.length)raw.description=plain(description.html());
+ raw.sourceSections={};
+ $('.Body section').each((i,e)=>{const heading=plain($(e).find('h2,h3').first().text());if(!heading||['descricao do imovel','localizacao'].includes(fold(heading)))return;const content=$(e).clone();content.children('h2,h3').remove();const text=plain(content.html());if(text)raw.sourceSections[heading]=text;});
+ raw.photoEvidence='property-schema';
  return raw;
 }
 export const linkMatches=(url,pattern)=>new RegExp(pattern,'i').test(url);

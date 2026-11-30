@@ -62,7 +62,7 @@ export function fromSupabaseRow(row) {
     origin: row.origin || 'manual',
     allOffers: offers,
     description: row.description || '',
-    points: Array.isArray(row.points)
+    points: row.origin==='imported' ? [] : Array.isArray(row.points)
       ? row.points
       : row.points
         ? JSON.parse(row.points)

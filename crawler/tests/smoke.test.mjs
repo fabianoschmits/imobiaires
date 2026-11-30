@@ -24,11 +24,11 @@ test('geocodificação exige município, rua, número e precisão',()=>{
  const query={street:'Rua Reinaldo Schmaedker',streetNumber:'1209'};
  const result={city:'Venâncio Aires',state_code:'RS',street:'Rua Reinaldo Schmaedker',housenumber:'1209',result_type:'building',rank:{match_type:'full_match',confidence:0.99,confidence_building_level:0.99},lat:-29.6,lon:-52.19};
  assert.equal(classifyGeoResult(query,result),'exact');
- assert.equal(classifyGeoResult(query,{...result,rank:{confidence:0.4}}),'street');
+ assert.equal(classifyGeoResult(query,{...result,rank:{confidence:0.4}}),null);
  assert.equal(classifyGeoResult(query,{...result,datasource:{raw:{'addr:interpolation':'all'}}}),'interpolated');
- assert.equal(classifyGeoResult(query,{...result,housenumber:undefined,result_type:'street'}),'street');
+ assert.equal(classifyGeoResult(query,{...result,housenumber:undefined,result_type:'street'}),null);
  assert.equal(classifyGeoResult(query,{...result,city:'Lajeado'}),null);
- assert.equal(classifyGeoResult({district:'Centro'}, {...result,street:undefined,suburb:'Centro',result_type:'suburb'}),'district');
+ assert.equal(classifyGeoResult({district:'Centro'}, {...result,street:undefined,suburb:'Centro',result_type:'suburb'}),null);
 });
 globalThis.window={};
 const { fromSupabaseRow, money, filterProperties, sortAndBoundProperties }=await import('../../site/js/catalog.js');
@@ -37,6 +37,9 @@ test('catálogo preserva consulta e coordenadas nulas; separa venda e aluguel',(
  assert.equal(p.lat,null);assert.equal(p.offers[0].price,null);assert.equal(money(null),'Consulte a imobiliária');
  const rows=filterProperties([p],{search:'',mode:'all',fav:new Set(),type:'Todos',filters:{negocio:'Aluguel'}});assert.equal(rows[0].offers[0].price,1500);assert.equal(rows[0].deal,'Aluguel');
  assert.equal(sortAndBoundProperties([p],{map:{getBounds:()=>({contains:()=>false})},withinBounds:true,sort:'low'}).length,1);
+ const outline=[[-29.606,-52.192],[-29.607,-52.192],[-29.606,-52.193]];
+ assert.deepEqual(fromSupabaseRow({id:'import-point',origin:'imported',points:outline}).points,[]);
+ assert.deepEqual(fromSupabaseRow({id:'manual-outline',origin:'manual',points:outline}).points,outline);
 });
 import { contentHash } from '../services/normalizer.mjs';
 test('enriquecimento posterior das fotos altera o hash persistido',()=>{const p={title:'Casa',photos:[]};assert.notEqual(contentHash(p),contentHash({...p,photos:['https://example.com/photo.jpg']}));});
@@ -55,6 +58,6 @@ test('BuyAction de venda e RentAction de aluguel são reconhecidos separadamente
 });
 import { extract as painelExtract } from '../adapters/painelimobiliario.mjs';
 test('município vem da localização do anúncio, sem capturar o texto em aluguel',()=>{
- const $=load('<title>Apartamento em aluguel, R$ 1.300,00, Centro em Venâncio Aires | HS Imóveis</title><div class="title-imovel"><h1 class="detimov">Apartamento</h1><p class="mt0">Centro, Venâncio Aires - RS</p></div><p><b>Finalidade</b> › Aluguel</p>');
+ const $=load('<title>Apartamento em aluguel, R$ 1.300,00, Centro em Venâncio Aires | HS Imóveis</title><div class="title-imovel"><h1 class="detimov">Apartamento</h1><p class="mt0">Centro, Venâncio Aires - RS</p></div><div id="FavoritarAnchor"><p><b>Finalidade</b> › Aluguel</p></div>');
  const p=painelExtract($,'https://www.imobiliariahs.com.br/imovel/venancio-aires/apartamentos/HS1680');assert.equal(p.city,'Venâncio Aires');assert.equal(p.state,'RS');assert.deepEqual(p.deals,['Aluguel']);
 });

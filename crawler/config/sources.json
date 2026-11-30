@@ -9,6 +9,7 @@
     "configuration": {
       "verifiedAt": "2026-11-30",
       "publish": false,
+      "rejectedCoordinates": [{"lat": -29.6245229, "lng": -52.1938854}],
       "startUrls": [
         "https://imobiliariavenancio.com.br/sitemap.xml"
       ],

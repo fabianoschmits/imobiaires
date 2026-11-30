@@ -94,7 +94,7 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     group.clearLayers();
     properties.forEach((p) => {
       if (!hasLocation(p)) return;
-      if (p.points.length >= 3 && map.getZoom() >= 16) {
+      if (p.origin !== 'imported' && p.points.length >= 3 && map.getZoom() >= 16) {
         L.polygon(p.points, {
           color: '#63ebad',
           fillColor: '#36b98b',
