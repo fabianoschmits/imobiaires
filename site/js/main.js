@@ -220,7 +220,7 @@ function select(id, fly = true) {
   if (!p) return;
   active = id;
   const session = readStorage('session', null);
-  if (fly) mapCtrl.flyTo(p.lat, p.lng);
+  if (fly) mapCtrl.flyTo(p.lat, p.lng, p.location_precision);
   q('.panelhead').hidden = true;
   $('cards').hidden = true;
   $('detail').hidden = false;

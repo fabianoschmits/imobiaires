@@ -41,6 +41,7 @@ jobs:
       GEOCODING_API_KEY: ${{ secrets.GEOCODING_API_KEY }}
       GEOCODING_PROVIDER: ${{ vars.GEOCODING_PROVIDER || 'geoapify' }}
       GEOCODING_MAX_REQUESTS_PER_RUN: ${{ vars.GEOCODING_MAX_REQUESTS_PER_RUN || '50' }}
+      GEOCODING_MAX_REQUESTS_PER_DAY: ${{ vars.GEOCODING_MAX_REQUESTS_PER_DAY || '400' }}
       PHOTO_MODE: ${{ vars.PHOTO_MODE || 'remote' }}
       CRAWLER_CONCURRENCY: ${{ vars.CRAWLER_CONCURRENCY || '2' }}
       CRAWLER_MAX_PAGES: ${{ vars.CRAWLER_MAX_PAGES || '5000' }}
@@ -64,6 +65,7 @@ jobs:
         shell: bash
         run: |
           args=()
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" ]]; then args+=(--ignore-frequency); fi
           if [[ -n "$INPUT_SOURCE" ]]; then args+=(--source "$INPUT_SOURCE"); fi
           if [[ -n "$INPUT_LIMIT" ]]; then args+=(--limit "$INPUT_LIMIT"); fi
           if [[ "$INPUT_DRY" == "true" ]]; then args+=(--dry-run); fi

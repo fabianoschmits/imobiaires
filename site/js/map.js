@@ -146,8 +146,9 @@ export function createMapController({ onRender, onSelect, onMapError, onMapClick
     });
   }
 
-  function flyTo(lat, lng) {
-    if (map && hasLocation({lat,lng})) map.flyTo([lat, lng], Math.max(map.getZoom(), 18), { duration: 0.55 });
+  function flyTo(lat, lng, precision) {
+    const zoom=precision==='district'?14:precision==='street'?16:18;
+    if (map && hasLocation({lat,lng})) map.flyTo([lat, lng], zoom, { duration: 0.55 });
   }
 
   /** Fly to a geocoded address and place a temporary pulsing marker */
