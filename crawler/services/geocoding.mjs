@@ -39,7 +39,7 @@ export async function geocode(input,db,budget,{dryRun=false,cacheOnly=false}={})
  if(!p.cityConfirmed||!kind)return finish(p,'insufficient');
  if(provider!=='geoapify'||!process.env.GEOCODING_API_KEY)return finish(p,'temporary_error');
  // Versioned, level-specific keys prevent reuse of old centroids as exact positions.
- const key=addressKey({...p,streetNumber:kind==='address'?p.streetNumber:null,district:kind==='district'?p.district:null,postalCode:null},`${provider}:v2:${kind}`);
+ const key=addressKey({...p,streetNumber:kind==='address'?p.streetNumber:null,district:kind==='street'?null:p.district,postalCode:kind==='address'?p.postalCode:null},`${provider}:v2:${kind}`);
  budget.cache??=new Map();
  const apply=data=>complete({...p,latitude:data.latitude,longitude:data.longitude,locationPrecision:data.precision,locationProvider:provider},data.status==='found'?'found':'not_found');
  if(budget.cache.has(key))return apply(budget.cache.get(key));
